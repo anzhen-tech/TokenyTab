@@ -1,0 +1,217 @@
+/* 功能 cards: 便签, 日历, 倒数日, 世界时钟, 习惯打卡. Column layout (.fun-col / .fun-scroll) lives in fun.css;
+   span-dependent layouts query the frame's `card` container (see fun.css). */
+
+/* ── 便签 ── */
+.memo-tabs { display: flex; gap: 4px; flex-shrink: 0; overflow-x: auto; scrollbar-width: none; }
+.memo-tabs button { flex-shrink: 0; max-width: 120px; height: 24px; padding: 0 9px; border: 0; border-radius: var(--r-pill); background: var(--surface-2); color: var(--fg-2); font-size: var(--fs-2xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.memo-tabs button:hover { color: var(--fg); }
+.memo-tabs button.on { background: color-mix(in srgb, var(--yellow) 20%, var(--surface)); color: var(--fg); font-weight: 600; }
+.fun-col > .memo-text { flex: 1 1 auto; min-height: 0; }
+.memo-text { width: 100%; resize: none; padding: 10px 12px; border: 1px solid transparent; border-radius: var(--r-md); background: color-mix(in srgb, var(--yellow) 8%, var(--surface-2)); color: var(--fg); font: inherit; font-size: var(--fs-sm); line-height: var(--lh); outline: none; scrollbar-width: thin; transition: border-color .15s, background-color .15s; }
+.memo-text::placeholder { color: var(--muted); }
+.memo-text:focus { border-color: color-mix(in srgb, var(--yellow) 50%, var(--border)); background: var(--surface); }
+.card-body .fun-col > .memo-text, .card-body .memo-text { flex: none; min-height: 180px; resize: vertical; }
+@container card (min-width: 720px) {
+	.memo-text { padding: 16px 20px; font-size: var(--fs-md); line-height: var(--lh-read); }
+}
+
+/* ── 日历: month grid + the selected day and the coming public holidays. `.cal` is a size container so the grid
+   can adapt to the tile's height too (pinned row, 1×2, 放大). ── */
+.w-body.cal-body { grid-template-rows: minmax(0, 1fr); align-content: stretch; padding-bottom: 12px; }
+.cal { container: calbox / size; min-width: 0; min-height: 0; }
+.card-body .cal { height: 360px; }
+.cal-in { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; height: 100%; }
+
+.cal-grid { container: calgrid / size; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto repeat(6, minmax(0, 1fr)); gap: 0 2px; min-height: 0; }
+.cal-wd { padding-bottom: 4px; text-align: center; font-size: var(--fs-2xs); font-weight: 600; color: var(--muted); }
+.cal-wd.wk { color: color-mix(in srgb, var(--red) 55%, var(--muted)); }
+/* one circle per day: hover = surface, selected = soft accent, today = filled accent (+ ring when also selected) */
+.cal-day { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; min-width: 0; min-height: 0; padding: 0; border: 0; background: none; color: var(--fg); font-size: var(--fs-xs); line-height: 1; font-variant-numeric: tabular-nums; }
+.cal-day .n { position: relative; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-weight: 500; transition: background-color .12s, color .12s, box-shadow .12s; }
+.cal-day:hover .n { background: var(--surface-2); }
+.cal-day:where(.wk:not(.work), .off) .n { color: color-mix(in srgb, var(--red) 78%, var(--fg)); }
+.cal-day.out { opacity: .35; }
+.cal-day.sel .n { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+.cal-day.today .n { background: var(--accent); color: #fff; font-weight: 700; }
+.cal-day.today.sel .n { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent-line); }
+.cal-day .lu { display: none; max-width: 100%; overflow: hidden; white-space: nowrap; font-size: .68rem; line-height: 1.2; color: var(--muted); }
+.cal-day .lu.fest { color: var(--accent); }
+/* 休 / 班 mark; its own class, since the global `.tag` pill (styles.css) would give it padding and a background */
+.cal-day .cal-tag { position: absolute; top: 0; right: 1px; font-size: 9px; font-weight: 700; line-height: 1; color: color-mix(in srgb, var(--red) 70%, var(--muted)); }
+.cal-day.work .cal-tag { color: var(--muted); }
+/* pinned row: tiny month */
+@container calgrid (max-height: 150px) {
+	.cal-wd { padding-bottom: 1px; font-size: .64rem; }
+	.cal-day .n { width: 16px; height: 16px; font-size: .68rem; }
+	.cal-day .cal-tag { display: none; }
+}
+@container calgrid (min-height: 250px) {
+	.cal-day { gap: 2px; }
+	.cal-day .n { width: 26px; height: 26px; }
+	.cal-day .lu { display: block; }
+	.cal-day .cal-tag { top: 3px; right: 3px; }
+}
+@container calgrid (min-height: 400px) {
+	.cal-day .n { width: 34px; height: 34px; font-size: var(--fs-sm); }
+	.cal-day .lu { font-size: var(--fs-2xs); }
+	.cal-wd { font-size: var(--fs-xs); padding-bottom: 8px; }
+}
+
+.cal-side { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; padding-left: 16px; border-left: 1px solid var(--border); }
+.cal-date { display: flex; align-items: center; gap: 10px; flex-shrink: 0; min-width: 0; }
+.cal-date > b { font-size: var(--fs-display); font-weight: 700; line-height: 1; letter-spacing: -0.02em; color: var(--accent); font-variant-numeric: tabular-nums; }
+.cal-date > span { display: grid; gap: 2px; min-width: 0; }
+.cal-wday { font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the selected day's kind: holiday / 调休 workday / weekend / workday */
+.cal-status { display: flex; align-items: center; gap: 7px; flex-shrink: 0; min-width: 0; height: 26px; padding: 0 10px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--fg-2); font-size: var(--fs-xs); font-weight: 500; }
+.cal-status > i { width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; background: var(--muted); }
+.cal-status.off { background: color-mix(in srgb, var(--red) 10%, var(--surface)); color: color-mix(in srgb, var(--red) 80%, var(--fg)); }
+.cal-status.off > i { background: var(--red); }
+.cal-status.work > i { background: var(--orange); }
+.cal-status.wk > i { background: color-mix(in srgb, var(--red) 55%, var(--muted)); }
+.cal-status.day > i { background: var(--green); }
+/* coming holidays: name · range / days / 补班 · countdown; click jumps the month to it */
+.cal-hols { flex: 1; min-height: 0; display: grid; align-content: start; overflow-y: auto; scrollbar-width: thin; }
+.cal-hols-head { padding: 4px 0 2px; font-size: var(--fs-2xs); font-weight: 600; color: var(--muted); }
+.cal-hols > .meta { padding: 4px 0; font-size: var(--fs-xs); }
+.cal-hol { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 0; border: 0; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.cal-hol + .cal-hol { border-top: 1px solid var(--border); }
+.cal-hol-main { display: grid; gap: 1px; flex: 1; min-width: 0; }
+.cal-hol-main b { font-size: var(--fs-sm); font-weight: 600; line-height: var(--lh-tight); transition: color .12s; }
+.cal-hol-main .meta { font-size: var(--fs-2xs); }
+.cal-hol:hover b { color: var(--accent); }
+.cal-hol-in { flex-shrink: 0; font-size: var(--fs-xs); font-weight: 600; color: var(--fg-2); font-variant-numeric: tabular-nums; }
+.cal-hol.now .cal-hol-in { color: var(--red); }
+@container calbox (max-width: 420px) {
+	.cal-in { grid-template-columns: minmax(0, 1fr); }
+	.cal-side { display: none; }
+}
+/* narrow but tall (1×2): the day and the holidays go under the month */
+@container calbox (max-width: 420px) and (min-height: 360px) {
+	.cal-in { grid-template-rows: minmax(0, 1fr) minmax(0, 132px); gap: 10px; }
+	.cal-side { display: flex; padding: 10px 0 0; border-left: 0; border-top: 1px solid var(--border); }
+	.cal-date > b { font-size: var(--fs-2xl); }
+}
+
+/* ── 倒数日: next date as the hero, the rest as rows; side by side when wide ── */
+.cd-main { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.fun-col > .cd-main { flex: 1 1 auto; }
+.cd-main > .fun-scroll { margin-right: 0; padding-right: 0; }
+.cd-hero { display: grid; gap: 2px; flex-shrink: 0; min-width: 0; padding: 10px 12px; border-radius: var(--r-md); background: linear-gradient(135deg, color-mix(in srgb, #db4b8c 13%, var(--surface)), color-mix(in srgb, #7c5cf5 8%, var(--surface))); }
+.cd-big { font-size: var(--fs-display); font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: #db4b8c; }
+.cd-big small { margin-left: 4px; font-size: var(--fs-md); font-weight: 500; color: var(--muted); }
+.cd-hero.past .cd-big { color: var(--fg-2); }
+.cd-row { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 0; font-size: var(--fs-sm); }
+.cd-row + .cd-row { border-top: 1px solid var(--border); }
+.cd-row .meta { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.cd-days { flex-shrink: 0; padding: 2px 8px; border-radius: var(--r-pill); background: color-mix(in srgb, #db4b8c 12%, var(--surface)); color: #db4b8c; font-size: var(--fs-xs); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cd-days.past { background: var(--surface-2); color: var(--muted); }
+@container card (min-width: 520px) {
+	.cd-main:has(> .cd-hero) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); grid-template-rows: minmax(0, 1fr); gap: 16px; }
+	.cd-main > .cd-hero { align-content: center; padding: 14px 16px; }
+}
+/* tiles know their height: a tall tile turns the hero into a centred count */
+.w-body.fun-col > .cd-main { container: cd / size; }
+@container cd (min-height: 250px) {
+	.cd-hero { justify-items: center; align-content: center; text-align: center; padding: 18px 16px; gap: 4px; }
+	.cd-big { font-size: 3rem; }
+}
+@container card (min-width: 720px) {
+	.cd-big { font-size: 3.2rem; }
+}
+.cd-form { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px; flex-shrink: 0; }
+.cd-form .mini-input { height: 30px; min-width: 0; }
+.cd-form .mini-input:first-child { grid-column: 1 / -1; }
+.cd-yearly { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--fg-2); }
+.cd-yearly input { accent-color: var(--accent); }
+@container card (min-width: 520px) {
+	.cd-form { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+	.cd-form .mini-input:first-child { grid-column: auto; }
+}
+
+/* ── 世界时钟: rows; two columns when wide ── */
+.wc-list { display: grid; align-content: start; }
+.wc-row { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; padding: 6px 0; }
+.wc-row + .wc-row { border-top: 1px solid var(--border); }
+.wc-city { display: grid; gap: 1px; min-width: 0; }
+.wc-city b { font-size: var(--fs-sm); font-weight: 600; }
+.wc-time { display: flex; align-items: center; gap: 6px; flex-shrink: 0; font-size: var(--fs-xl); font-weight: 650; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.wc-time .i { color: var(--muted); }
+.wc-add.mini-input { height: 30px; flex-shrink: 0; }
+/* two columns when wide but short (2×1); tall tiles keep one column of larger rows */
+@container card (min-width: 520px) and (max-height: 299px) {
+	.wc-list { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; }
+	.wc-row:nth-child(2) { border-top: 0; }
+}
+@container card (min-height: 300px) {
+	.wc-row { min-height: 64px; gap: 14px; }
+	.wc-row .dial { width: 40px; height: 40px; }
+	.wc-city b { font-size: var(--fs-md); }
+	.wc-time { font-size: var(--fs-2xl); }
+}
+@container card (min-width: 720px) {
+	.wc-list { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 32px; }
+	.wc-row:nth-child(2) { border-top: 0; }
+	.wc-row { min-height: 72px; gap: 14px; }
+	.wc-row .dial { width: 44px; height: 44px; }
+	.wc-city b { font-size: var(--fs-md); }
+	.wc-time { font-size: var(--fs-2xl); }
+}
+/* the dial is a day/night picture: bright face by day, dark face by night, in every theme */
+.dial { width: 30px; height: 30px; flex-shrink: 0; }
+.dial > circle:first-child { fill: #fffaf0; stroke: color-mix(in srgb, #d39e08 35%, #e7e6e1); stroke-width: 1; }
+.dial .tick { fill: #b5b3aa; }
+.dial line { stroke: #26262c; stroke-linecap: round; }
+.dial .hh { stroke-width: 2.2; }
+.dial .mh { stroke-width: 1.4; }
+.dial .pin { fill: #e8761b; }
+.dial.night > circle:first-child { fill: #262b3d; stroke: #3a4058; }
+.dial.night .tick { fill: rgb(255 255 255 / 35%); }
+.dial.night line { stroke: #e8ebf5; }
+.dial.night .pin { fill: #7aa7ff; }
+
+/* ── 习惯打卡: habit · Mon–Sun · streak; in one column the name sits above its week ── */
+.habit-grid { display: grid; grid-template-columns: minmax(0, 1fr) repeat(7, 26px) 36px; gap: 8px 4px; align-items: center; align-content: start; }
+.habit-row { display: contents; }
+.habit-wd { display: grid; justify-items: center; font-size: var(--fs-2xs); line-height: 1.2; color: var(--muted); }
+.habit-wd small { font-size: .68rem; font-variant-numeric: tabular-nums; }
+.habit-wd.today { color: var(--green); font-weight: 700; }
+.habit-name { font-size: var(--fs-sm); line-height: var(--lh-tight); }
+.habit-cell { display: grid; place-items: center; justify-self: center; width: 26px; height: 26px; padding: 0; border: 1.5px solid var(--border); border-radius: var(--r-sm); background: var(--surface-2); color: #fff; transition: background-color .15s, border-color .15s, transform .1s; }
+.habit-cell:not(:disabled):hover { border-color: var(--green); }
+.habit-cell:not(:disabled):active { transform: scale(.92); }
+.habit-cell.today { border-color: color-mix(in srgb, var(--green) 55%, var(--border)); }
+.habit-cell.on { background: var(--green); border-color: var(--green); }
+.habit-cell .i { width: 14px; height: 14px; stroke-width: 3; }
+.habit-cell:disabled { opacity: .35; cursor: default; }
+.habit-streak { justify-self: end; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.habit-streak.on { color: var(--orange); }
+@container card (max-width: 420px) {
+	.habit-grid { grid-template-columns: repeat(7, minmax(0, 1fr)) 32px; gap: 3px 4px; }
+	.habit-pad:first-child { display: none; }
+	.habit-name { grid-column: 1 / -1; margin-top: 6px; }
+	.habit-cell { width: 100%; max-width: 30px; height: 24px; }
+}
+@container card (max-width: 420px) and (min-height: 300px) {
+	.habit-grid { gap: 6px 4px; }
+	.habit-name { margin-top: 10px; }
+	.habit-cell { max-width: 34px; height: 30px; }
+}
+@container card (min-width: 421px) and (min-height: 300px) {
+	.habit-grid { grid-template-columns: minmax(0, 1fr) repeat(7, 32px) 44px; gap: 14px 6px; }
+	.habit-cell { width: 32px; height: 32px; border-radius: var(--r-md); }
+	.habit-cell .i { width: 16px; height: 16px; }
+	.habit-name { font-size: var(--fs-md); }
+	.habit-wd { font-size: var(--fs-xs); }
+}
+@container card (min-width: 720px) {
+	.habit-grid { grid-template-columns: minmax(0, 1fr) repeat(7, 40px) 52px; gap: 16px 10px; }
+	.habit-cell { width: 40px; height: 40px; border-radius: var(--r-md); }
+	.habit-cell .i { width: 18px; height: 18px; }
+	.habit-name { font-size: var(--fs-md); }
+	.habit-wd { font-size: var(--fs-xs); }
+}
+
+/* ── 放大 (.w-zoom): content-sized, so give the size containers an explicit height ── */
+.w-zoom .cal { height: min(560px, calc(64vh / var(--zoom, 1))); }
+.w-zoom .fun-col > .memo-text { flex: none; min-height: min(480px, calc(56vh / var(--zoom, 1))); }

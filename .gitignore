@@ -1,0 +1,5 @@
+node_modules/
+dist/
+*.log
+# local design prototypes, not part of the extension
+prototypes/

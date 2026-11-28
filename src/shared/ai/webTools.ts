@@ -1,0 +1,495 @@
+// Agent tools for the web: one tool per enabled website tool, plus browser_* tools that operate
+// pages through the page bridge (accessibility snapshot + [ref=eN] interaction, form filling,
+// coordinate clicks, Set-of-Mark screenshots), and the photopea_* session tools.
+// Every page action reports whether its effect was verified (navigated, DOM changed, value read
+// back) or unverifiable, so the model re-observes instead of repeating side-effecting actions.
+import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
+import { arr, bool, int, num, obj, oneOf, opt, str, union } from "@earendil-works/pi-schema";
+import { type ActionResult, type ActionTarget, AGENT_TAB_GROUP, BrowserDriver, type FillResult, type FormField, type FormSchema, type Screenshot, type Snapshot } from "../browserOps";
+import type { CardSpec } from "../cards";
+import { loadSettings } from "../settings";
+import { blobToDataUrl, type PhotopeaRequest, runSiteTool } from "../sitetools/run";
+import { agentToolName } from "../sitetools/store";
+import type { SiteTool, SiteToolParam } from "../sitetools/types";
+import { type PhotopeaSession, photopeaTools } from "./photopeaTools";
+
+export interface WebToolHost {
+	confirm(message: string): Promise<boolean>;
+	siteTools: SiteTool[];
+	photopea?: (req: PhotopeaRequest) => Promise<Blob>;
+	/** A visible, multi-step Photopea editor (photopea_* tools); provided by pages that mount it. */
+	photopeaSession?: PhotopeaSession;
+	lastImage?: () => Blob | undefined;
+	/**
+	 * The live conversation's run; throwaway tool lists (label lookups) have none. `id` tags the in-page agent status
+	 * pill: its 停止 calls `abort`, its 回到对话 calls `returnToChat` (only pages living in a tab provide it).
+	 */
+	run?: { id: string; abort: () => void; returnToChat?: () => void };
+}
+
+/** A form fill as the operation card shows it: field → value read back, verified or not. */
+export interface FormFillSummary {
+	url: string;
+	title: string;
+	fields: FillResult[];
+}
+
+/** UI payload of browser_* results: the step's friendly label, its verified effect and form fills. */
+export interface BrowserStepDetails {
+	card?: CardSpec;
+	step?: string;
+	effect?: "verified" | "unverifiable" | "failed";
+	fill?: FormFillSummary;
+}
+
+type Details = BrowserStepDetails;
+
+const SNAPSHOT_CHARS = 12000;
+
+/** Identifies this page's agent overlays; the page's 停止 / 回到对话 buttons report `${PAGE}/${run id}` back. */
+const PAGE = crypto.randomUUID();
+/** Live runs of this page by conversation id: several conversations can work at once. */
+const runs = new Map<string, { abort: () => void; returnToChat?: () => void; driver: BrowserDriver }>();
+let listeningForStop = false;
+
+/** The run ended: take the agent cursor and status pill off the pages it operated, and switch back to the origin tab. */
+export function endBrowserRuns(runId: string, finished = false, returnToOrigin = finished): void {
+	runs.get(runId)?.driver.endRun(finished, returnToOrigin);
+}
+
+/** The conversation was let go: forget its run. */
+export function forgetBrowserRun(runId: string): void {
+	runs.delete(runId);
+}
+
+function listenForStop(): void {
+	if (listeningForStop || !chrome.runtime?.onMessage) return;
+	listeningForStop = true;
+	chrome.runtime.onMessage.addListener((msg: { type?: string; owner?: string }) => {
+		if (!msg?.owner?.startsWith(`${PAGE}/`)) return;
+		const run = runs.get(msg.owner.slice(PAGE.length + 1));
+		if (!run) return;
+		if (msg.type === "tokenytab:agent-stop") {
+			run.abort();
+			run.driver.endRun();
+		} else if (msg.type === "tokenytab:agent-return") {
+			run.returnToChat?.();
+		}
+	});
+}
+
+function paramSchema(p: SiteToolParam) {
+	const options = { description: p.default ? `${p.description}（默认 ${p.default}）` : p.description };
+	const base = p.enum?.length ? oneOf(p.enum as [string, ...string[]], options) : str(options);
+	return p.required ? base : opt(base);
+}
+
+function siteAgentTool(tool: SiteTool, host: WebToolHost, driver: BrowserDriver): AgentTool<Record<string, unknown>, Details> {
+	const params = Object.fromEntries(tool.params.map((p) => [p.name, paramSchema(p)]));
+	const follow = tool.mode === "app" || tool.kind === "act" ? " 打开后用 browser_* 工具在页面中操作。" : "";
+	return {
+		name: agentToolName(tool),
+		label: `${tool.site} · ${tool.action}`,
+		description: `【${tool.site}】${tool.description}${tool.login ? "（使用用户已登录的账号）" : ""}${follow}`,
+		parameters: obj(params),
+		execute: async (_id, rawArgs, signal): Promise<AgentToolResult<Details>> => {
+			// The schema is built at runtime from the tool's params, so its static type is unknown; pi has validated it as an object.
+			const args = rawArgs as Record<string, unknown>;
+			// Builtins ask with their own, more specific prompt (e.g. the skill's name and description).
+			if (tool.confirm && tool.mode !== "builtin" && !(await host.confirm(`允许 TokenyTab 使用「${tool.site} · ${tool.action}」？\n${JSON.stringify(args)}`))) {
+				return { content: [{ type: "text", text: "用户拒绝了这次操作。" }], details: {} };
+			}
+			const result = await runSiteTool(tool, args, {
+				signal,
+				confirm: host.confirm,
+				lastImage: host.lastImage,
+				photopea: host.photopea,
+				openForAgent: async (url) => {
+					const snap = await driver.navigate(url, { active: true });
+					return { tabId: snap.tabId, snapshot: snap.snapshot, title: snap.title };
+				},
+			});
+			// Covers (videos, notes, products…) render as a grid the user sees directly; the model is told so it won't re-list them.
+			const covered = result.items.length > 0 && result.items.filter((i) => i.image).length * 2 >= result.items.length;
+			const layout = tool.display && covered ? tool.display : undefined;
+			const card: CardSpec | undefined = result.image
+				? { kind: "image", src: result.image.src, title: result.title, download: result.image.download }
+				: result.items.length || tool.mode !== "app"
+					? { kind: "web", toolId: tool.id, title: result.title, url: result.url, items: result.items, excerpt: result.items.length ? undefined : result.text.slice(0, 400), durationMs: result.durationMs, layout }
+					: undefined;
+			const note = layout ? "\n\n（这些结果已以带封面的宫格卡片展示给用户，回答里不要再逐条罗列，只做推荐、点评或总结。）" : "";
+			return { content: [{ type: "text", text: result.text + note }], details: { card } };
+		},
+	};
+}
+
+function snapText(s: Snapshot & { navigated?: unknown }): string {
+	const head = `页面：${s.title} ${s.url}${s.navigated ? "（已跳转）" : ""}`;
+	const body = s.snapshot.length > SNAPSHOT_CHARS ? `${s.snapshot.slice(0, SNAPSHOT_CHARS)}\n…（已截断，可用 browser_extract_text 读取正文）` : s.snapshot;
+	return `${head}\n${body}`;
+}
+
+const text = (t: string, details: Details = {}): AgentToolResult<Details> => ({ content: [{ type: "text", text: t }], details });
+
+const UNVERIFIED =
+	"效果：未能验证——事件已投递，但页面没有可观察的变化（没有跳转、DOM 未变化）。请用 browser_snapshot 或 browser_screenshot 确认实际效果，不要仅为补取结果而重复执行有副作用的操作。";
+
+/** Cua-style effect verification: say what was observed, never claim an unobserved effect. */
+function verifyEffect(r: ActionResult): { effect: NonNullable<Details["effect"]>; line: string } {
+	if (r.navigated || r.effect?.urlChanged) return { effect: "verified", line: "效果：已验证（页面已跳转，下面是新页面的快照）" };
+	if (r.verified === true) return { effect: "verified", line: `效果：已验证（从页面读回：${r.value || "（空）"}）` };
+	if (r.verified === false) return { effect: "failed", line: `效果：读回的值与预期不一致（页面当前为：${r.value || "（空）"}），可能有格式限制或被脚本改写；请检查快照后再决定是否修改，不要盲目重试。` };
+	if (r.effect && r.effect.mutations > 0) return { effect: "verified", line: `效果：已验证（页面有 ${r.effect.mutations} 处 DOM 变化，见下方增量快照）` };
+	return { effect: "unverifiable", line: UNVERIFIED };
+}
+
+function actionResult(step: string, r: ActionResult): AgentToolResult<Details> {
+	const { effect, line } = verifyEffect(r);
+	return text(`${snapText(r)}\n\n${step}。${line}`, { step, effect });
+}
+
+const KIND_LABELS: Record<string, string> = {
+	text: "文本框",
+	email: "邮箱",
+	tel: "电话",
+	url: "网址",
+	number: "数字",
+	password: "密码",
+	search: "搜索框",
+	date: "日期",
+	time: "时间",
+	"datetime-local": "日期时间",
+	month: "月份",
+	week: "周",
+	color: "颜色",
+	range: "滑块",
+	textarea: "多行文本",
+	select: "下拉框",
+	multiselect: "多选列表",
+	checkbox: "复选框",
+	"checkbox-aria": "复选框",
+	radio: "单选",
+	"radio-aria": "单选",
+	richtext: "富文本",
+	combobox: "自定义下拉",
+	file: "文件",
+};
+
+function fieldLine(f: FormField): string {
+	const parts = [`- ${f.ref} ${KIND_LABELS[f.kind] ?? f.kind}「${f.label || "（无标签）"}」`];
+	if (f.name) parts.push(`name=${f.name}`);
+	if (f.group) parts.push(`分组「${f.group}」`);
+	if (f.required) parts.push("必填");
+	if (f.disabled) parts.push("已禁用");
+	if (f.readonly) parts.push("只读");
+	if (f.placeholder && f.placeholder !== f.label) parts.push(`提示「${f.placeholder}」`);
+	if (f.min || f.max) parts.push(`范围 ${f.min ?? ""}~${f.max ?? ""}`);
+	if (f.maxLength) parts.push(`最长 ${f.maxLength}`);
+	if (f.pattern) parts.push(`格式 /${f.pattern}/`);
+	if (f.checked !== undefined) parts.push(f.checked ? "已勾选" : "未勾选");
+	else if (f.value) parts.push(`当前：${f.value.slice(0, 80)}`);
+	else if (f.kind !== "file") parts.push("当前：空");
+	if (f.options?.length) {
+		const opts = f.options.slice(0, 30).map((o) => {
+			const label = o.label || o.value;
+			const value = o.value && o.value !== label ? `=${o.value}` : "";
+			return `${o.ref ? `${o.ref} ` : ""}${label}${value}${o.selected || o.checked ? "✓" : ""}${o.disabled ? "（不可选）" : ""}`;
+		});
+		parts.push(`选项：${opts.join(" | ")}${f.options.length > 30 ? ` …共 ${f.options.length} 项` : ""}`);
+	}
+	return parts.join(" ");
+}
+
+function formText(s: FormSchema): string {
+	if (!s.fields.length) return `页面：${s.title} ${s.url}\n没有找到可填写的表单字段（可能在 iframe 里，或是尚未展开的自定义控件）；可用 browser_snapshot 查看页面。`;
+	const lines = [`页面：${s.title} ${s.url}`, `共 ${s.fields.length} 个字段${s.forms.length > 1 ? `，分属 ${s.forms.length} 个表单` : ""}${s.truncated ? "（只列出前 150 个）" : ""}：`];
+	for (const [i, form] of s.forms.entries()) {
+		const fields = s.fields.filter((f) => f.form === i);
+		if (s.forms.length > 1) lines.push(`表单 ${i + 1} ${form.ref}${form.name ? `「${form.name}」` : ""}${form.action ? ` action=${form.action}` : ""}`);
+		lines.push(...fields.map(fieldLine));
+		if (form.submits.length) lines.push(`  提交按钮：${form.submits.map((b) => `${b.ref}「${b.label}」`).join("、")}`);
+	}
+	const loose = s.fields.filter((f) => f.form === undefined);
+	if (loose.length) {
+		if (s.forms.length) lines.push("表单外的字段：");
+		lines.push(...loose.map(fieldLine));
+	}
+	lines.push(
+		"",
+		"用 browser_fill_form 一次填写多个字段：value 写文本；下拉框/单选写选项文字或值（单选用整组的 ref）；复选框写 true/false；日期写 YYYY-MM-DD。需要用户本人的信息时先调用 get_form_profile，资料里没有的不要编造，问用户。",
+	);
+	return lines.join("\n");
+}
+
+function fillLines(fields: FillResult[]): string {
+	return fields
+		.slice(0, 20)
+		.map((f) => `· ${f.label || f.ref}：${f.value || "（空）"}${f.verified ? "" : `（未验证${f.error ? `：${f.error}` : ""}）`}`)
+		.join("\n");
+}
+
+/** Captured at device pixels; scaled to CSS pixels so a point in the image is a valid browser_click_at point. */
+async function cssPixelShot(shot: Screenshot): Promise<{ data: string; dataUrl: string; width?: number; height?: number }> {
+	const vp = shot.viewport;
+	if (!vp || Math.abs(vp.dpr - 1) < 0.01 || typeof OffscreenCanvas === "undefined") return { data: shot.data, dataUrl: shot.dataUrl, width: vp?.width, height: vp?.height };
+	const bitmap = await createImageBitmap(await (await fetch(shot.dataUrl)).blob());
+	const canvas = new OffscreenCanvas(vp.width, vp.height);
+	canvas.getContext("2d")?.drawImage(bitmap, 0, 0, vp.width, vp.height);
+	bitmap.close();
+	const dataUrl = await blobToDataUrl(await canvas.convertToBlob({ type: "image/png" }));
+	return { data: dataUrl.split(",")[1], dataUrl, width: vp.width, height: vp.height };
+}
+
+/** Clicking these is often irreversible: always ask first. */
+const IRREVERSIBLE = /删除|支付|付款|购买|下单|转账|注销|退订|delete|\bpay\b|purchase|buy now|place order|checkout|transfer/i;
+const SUBMIT_WORDS = /提交|submit|发送|send|注册|sign ?up|register|申请|预约|发布|publish|确认|confirm|保存|save/i;
+
+function browserTools(host: WebToolHost, driver: BrowserDriver): AgentTool<any, Details>[] {
+	const ref = str({ description: "快照里的元素引用，如 e12" });
+	/** The last browser_fill_form on a tab: submitting it needs the user's confirmation with these values. */
+	let lastFill: { tabId: number | null; fields: FillResult[] } | undefined;
+
+	/** Ask before submitting a filled form or clicking something irreversible; returns the refusal text when denied. */
+	const guard = async (target: ActionTarget | null, enter = false): Promise<string | undefined> => {
+		const fill = lastFill && lastFill.tabId === driver.currentTabId ? lastFill : undefined;
+		const submitting = fill && (enter || target?.submit || (target?.role === "button" && SUBMIT_WORDS.test(target.name)));
+		if (submitting) {
+			const how = enter ? "按回车提交" : `点击「${target?.name}」`;
+			if (!(await host.confirm(`提交表单？TokenyTab 将${how}，提交以下已填写的内容：\n${fillLines(fill.fields)}`))) {
+				return "用户没有确认提交，表单未提交。请询问用户需要修改什么。";
+			}
+			lastFill = undefined;
+			return undefined;
+		}
+		if (target && IRREVERSIBLE.test(target.name) && !(await host.confirm(`「${target.name}」可能是不可撤销的操作（付款、删除、下单等）。允许 TokenyTab 点击吗？`))) {
+			return "用户拒绝了这次点击。";
+		}
+		return undefined;
+	};
+
+	const tools: AgentTool<any, Details>[] = [
+		{
+			name: "browser_navigate",
+			label: "打开网页",
+			description: "在 Agent 专用标签页中打开网址（不会覆盖用户正在看的页面），返回页面可访问性快照。快照中 [ref=eN] 可用于 browser_click / browser_type / browser_fill_form。",
+			parameters: obj({ url: str() }),
+			execute: async (_id, p: { url: string }) => {
+				lastFill = undefined;
+				return text(snapText(await driver.navigate(p.url, { active: true })));
+			},
+		},
+		{
+			name: "browser_use_tab",
+			label: "接管标签页",
+			description: "让后续 browser_* 操作作用于指定的已打开标签页（id 来自 list_tabs），返回快照。",
+			parameters: obj({ tabId: int() }),
+			execute: async (_id, p: { tabId: number }) => text(snapText(await driver.tabSwitch(p.tabId))),
+		},
+		{
+			name: "browser_snapshot",
+			label: "读取页面",
+			description: "获取当前操作页面的可访问性快照（元素角色、名称、[ref=eN]）。动作效果未验证时用它确认。",
+			parameters: obj({ mode: opt(oneOf(["accessibility", "content"], { description: "content 模式偏重正文" })) }),
+			execute: async (_id, p: { mode?: "accessibility" | "content" }) => text(snapText(await driver.snapshot({ mode: p.mode }))),
+		},
+		{
+			name: "browser_click",
+			label: "点击",
+			description: "点击页面元素（用快照里的 ref）。返回点击后的快照（未跳转时为增量快照）和效果验证结果。提交已填写的表单、付款/删除等操作会先请用户确认。",
+			parameters: obj({ ref }),
+			execute: async (_id, p: { ref: string }) => {
+				const target = await driver.describeTarget({ ref: p.ref });
+				const refused = await guard(target);
+				if (refused) return text(refused, { step: `未点击「${target?.name ?? p.ref}」`, effect: "failed" });
+				const r = await driver.click({ ref: p.ref });
+				return actionResult(`点击「${r.target?.name ?? target?.name ?? p.ref}」`, r);
+			},
+		},
+		{
+			name: "browser_click_at",
+			label: "坐标点击",
+			description:
+				"按视口 CSS 像素坐标点击（x 向右、y 向下，原点在页面可见区域左上角）。用于 canvas、图形编辑器等快照里没有 ref 的元素；有 ref 时优先用 browser_click。坐标可直接从 browser_screenshot 的截图上读取（截图已缩放到 CSS 像素）。",
+			parameters: obj({ x: num(), y: num(), double: opt(bool({ description: "双击" })) }),
+			execute: async (_id, p: { x: number; y: number; double?: boolean }) => {
+				const target = await driver.describeTarget({ x: p.x, y: p.y });
+				const refused = await guard(target);
+				if (refused) return text(refused, { step: `未点击 (${p.x}, ${p.y})`, effect: "failed" });
+				const r = await driver.clickAt(p);
+				const name = r.target?.name ? `「${r.target.name}」` : "";
+				return actionResult(`${p.double ? "双击" : "点击"} (${Math.round(p.x)}, ${Math.round(p.y)})${name}`, r);
+			},
+		},
+		{
+			name: "browser_type",
+			label: "输入",
+			description: "在输入框中逐字输入文字（触发页面的键盘与输入事件，适合搜索框、自动补全）；submit=true 时随后按回车。填写多个表单字段请用 browser_fill_form。",
+			parameters: obj({ ref, text: str(), submit: opt(bool()), clearFirst: opt(bool({ description: "先清空，默认 true" })) }),
+			execute: async (_id, p: { ref: string; text: string; submit?: boolean; clearFirst?: boolean }) => {
+				if (p.submit) {
+					const refused = await guard(await driver.describeTarget({ ref: p.ref }), true);
+					if (refused) return text(refused, { step: "未提交", effect: "failed" });
+				}
+				const r = await driver.type({ ref: p.ref, text: p.text, submit: p.submit, clearFirst: p.clearFirst ?? true });
+				return actionResult(`输入「${r.target?.name ?? p.ref}」${p.submit ? "并回车" : ""}`, r);
+			},
+		},
+		{
+			name: "browser_press_key",
+			label: "按键",
+			description: "按下键盘按键，如 Enter、Escape、ArrowDown；可指定 ref 作为焦点元素。",
+			parameters: obj({ key: str(), ref: opt(ref), modifiers: opt(arr(str(), { description: "Control / Shift / Alt / Meta" })) }),
+			execute: async (_id, p: { key: string; ref?: string; modifiers?: string[] }) => {
+				if (p.key === "Enter") {
+					const refused = await guard(p.ref ? await driver.describeTarget({ ref: p.ref }) : null, true);
+					if (refused) return text(refused, { step: "未提交", effect: "failed" });
+				}
+				return actionResult(`按键 ${[...(p.modifiers ?? []), p.key].join("+")}`, await driver.pressKey(p));
+			},
+		},
+		{
+			name: "browser_scroll",
+			label: "滚动",
+			description: "滚动页面或某个元素，加载更多内容。",
+			parameters: obj({ direction: opt(oneOf(["up", "down", "left", "right"])), amount: opt(int({ description: "像素，默认一屏" })), ref: opt(ref) }),
+			execute: async (_id, p: { direction?: "up" | "down" | "left" | "right"; amount?: number; ref?: string }) => text(snapText(await driver.scroll(p)), { step: "滚动页面" }),
+		},
+		{
+			name: "browser_select",
+			label: "选择",
+			description: "在原生下拉框（select）中选择选项：value 写选项的值或显示文字。结果会读回校验。",
+			parameters: obj({ ref, value: str() }),
+			execute: async (_id, p: { ref: string; value: string }) => {
+				const r = await driver.select(p);
+				return actionResult(`选择「${r.target?.name ?? p.ref}」= ${r.value ?? p.value}`, r);
+			},
+		},
+		{
+			name: "browser_form_fields",
+			label: "识别表单",
+			description:
+				"列出当前页面（或 ref 指定的表单/区域）的表单字段：标签、类型、name、必填、当前值、下拉/单选的选项和 ref、提交按钮。填表前先调用它，再用 browser_fill_form 按 ref 一次填写。",
+			parameters: obj({ ref: opt(str({ description: "只看某个表单或区域（快照里的 ref）" })) }),
+			execute: async (_id, p: { ref?: string }) => {
+				const schema = await driver.formFields({ ref: p.ref });
+				return text(formText(schema), { step: `识别表单 · ${schema.fields.length} 个字段` });
+			},
+		},
+		{
+			name: "browser_fill_form",
+			label: "填写表单",
+			description:
+				"一次填写多个表单字段（兼容 React/Vue 等框架），逐项从页面读回校验并返回结果。只填写、不提交：需要提交时把填写摘要告诉用户，再用 browser_click 点提交按钮（会先请用户确认）。",
+			parameters: obj({
+				fields: arr(
+					obj({
+						ref: str({ description: "browser_form_fields 返回的字段 ref（单选用整组的 ref 或某个选项的 ref）" }),
+						value: union([str(), bool(), arr(str())], { description: "文本；下拉/单选写选项文字或值；复选框 true/false；多选列表写数组" }),
+					}),
+					{ description: "要填写的字段" },
+				),
+			}),
+			execute: async (_id, p: { fields: { ref: string; value: string | boolean | string[] }[] }) => {
+				if (!p.fields.length) return text("没有要填写的字段。");
+				const r = await driver.fillForm(p.fields);
+				const ok = r.results.filter((f) => f.verified).length;
+				lastFill = { tabId: driver.currentTabId, fields: r.results };
+				const lines = r.results.map((f) => `${f.verified ? "✓" : "✗"} ${f.ref}「${f.label}」= ${f.value || "（空）"}${f.error ? `（${f.error}）` : ""}`);
+				const next =
+					ok === r.results.length
+						? "全部字段已从页面读回校验。表单尚未提交：请把填写摘要告诉用户；用户要求提交时再用 browser_click 点击提交按钮（会先请用户确认）。"
+						: "有字段未通过校验：请根据原因修正（必要时先 browser_form_fields 重新读取），或请用户手动处理。表单尚未提交。";
+				return text(`页面：${r.title} ${r.url}\n已填写 ${ok}/${r.results.length} 个字段：\n${lines.join("\n")}\n\n${next}`, {
+					step: `填写表单 · ${ok}/${r.results.length} 项已验证`,
+					effect: ok === r.results.length ? "verified" : "failed",
+					fill: { url: r.url, title: r.title, fields: r.results },
+				});
+			},
+		},
+		{
+			name: "get_form_profile",
+			label: "读取表单资料",
+			description: "读取用户在设置里保存的「表单资料」（姓名、邮箱、电话、地址、公司等），仅在替用户填写网页表单时调用。",
+			parameters: obj({}),
+			execute: async () => {
+				const profile = (await loadSettings()).formProfile.trim();
+				return text(
+					profile
+						? `用户的表单资料（只用于当前要填写的表单）：\n${profile}`
+						: "用户还没有填写表单资料（设置 → 个人与偏好 → 表单资料）。缺少的信息请直接问用户，不要编造。",
+					{ step: "读取表单资料" },
+				);
+			},
+		},
+		{
+			name: "browser_extract_text",
+			label: "提取文字",
+			description: "提取当前页面（或某个元素）的纯文本。",
+			parameters: obj({ ref: opt(ref) }),
+			execute: async (_id, p: { ref?: string }) => text((await driver.extractText({ ref: p.ref })).slice(0, 15000)),
+		},
+		{
+			name: "browser_screenshot",
+			label: "截图",
+			description:
+				"截取 Agent 正在操作的页面（会切换到该标签页）。marks=true（默认）时用 Set-of-Mark 编号框标出可见的可交互元素，框上的编号就是 ref；截图按 CSS 像素输出，坐标可直接用于 browser_click_at。仅在快照无法说明问题（画布、图片、布局）时使用。",
+			parameters: obj({ marks: opt(bool({ description: "画出元素编号框，默认 true" })) }),
+			execute: async (_id, p: { marks?: boolean }) => {
+				const marked = p.marks ?? true;
+				const raw = await driver.screenshot({ marks: marked });
+				const shot = await cssPixelShot(raw);
+				const size = shot.width ? `${shot.width}×${shot.height} CSS 像素` : "原始像素";
+				const legend = raw.marks?.length
+					? `\n编号框标出了 ${raw.marks.length} 个可交互元素（ref 角色「名称」@中心坐标）：\n${raw.marks
+							.slice(0, 80)
+							.map((m) => `${m.ref} ${m.role}「${m.name}」@${m.x},${m.y}`)
+							.join("\n")}`
+					: "";
+				return {
+					content: [
+						{ type: "text", text: `页面截图（${size}）。${legend}` },
+						{ type: "image", data: shot.data, mimeType: "image/png" },
+					],
+					details: { card: { kind: "image", src: shot.dataUrl, title: marked ? "页面截图（元素编号）" : "页面截图", download: "screenshot.png" }, step: marked ? "截图 · 标注元素" : "截图" },
+				};
+			},
+		},
+		{
+			name: "browser_back",
+			label: "后退",
+			description: "页面后退。",
+			parameters: obj({}),
+			execute: async () => text(snapText(await driver.goBack())),
+		},
+		{
+			name: "browser_close",
+			label: "关闭标签页",
+			description: "关闭 Agent 正在操作的标签页（任务完成后调用）。",
+			parameters: obj({}),
+			execute: async () => {
+				const tabId = driver.currentTabId;
+				if (tabId === null) return text("没有正在操作的标签页");
+				if (!driver.ownsTarget && !(await host.confirm("关闭 Agent 正在操作的标签页？这个页面不是 Agent 打开的。"))) return text("用户取消了关闭。");
+				await driver.tabClose(tabId);
+				return text("已关闭");
+			},
+		},
+	];
+	return tools;
+}
+
+export function createWebTools(host: WebToolHost): AgentTool<any, Details>[] {
+	const { run } = host;
+	const driver = new BrowserDriver(false, {
+		overlay: run ? `${PAGE}/${run.id}` : undefined,
+		overlayBack: !!run?.returnToChat,
+		group: AGENT_TAB_GROUP,
+		returnOnEnd: !!run,
+		onReturn: run?.returnToChat,
+	});
+	if (run) {
+		runs.set(run.id, { abort: run.abort, returnToChat: run.returnToChat, driver });
+		listenForStop();
+	}
+	return [...host.siteTools.map((t) => siteAgentTool(t, host, driver)), ...browserTools(host, driver), ...photopeaTools(host)];
+}

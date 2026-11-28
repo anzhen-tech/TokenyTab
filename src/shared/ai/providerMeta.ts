@@ -1,0 +1,39 @@
+// Display metadata for model providers (settings → 模型): Chinese names, where to get an API key,
+// and an icon. Providers without a bundled icon fall back to the site's favicon / a letter tile.
+import { CUSTOM_PROVIDER } from "./models";
+
+export interface ProviderMeta {
+	name: string;
+	/** Short line under the name in the channel header. */
+	description: string;
+	/** Console page where the user creates an API key. */
+	keyUrl?: string;
+	/** Site domain, for the favicon fallback. */
+	domain: string;
+	/** Bundled icon under public/providers. */
+	icon?: string;
+	color: string;
+}
+
+const META: Record<string, ProviderMeta> = {
+	deepseek: { name: "DeepSeek", description: "深度求索，性价比高的中文大模型", keyUrl: "https://platform.deepseek.com/api_keys", domain: "deepseek.com", icon: "providers/deepseek.svg", color: "#4d6bfe" },
+	"moonshotai-cn": { name: "Kimi（月之暗面）", description: "Moonshot AI 中国站，长上下文", keyUrl: "https://platform.moonshot.cn/console/api-keys", domain: "moonshot.cn", icon: "providers/moonshot.svg", color: "#111111" },
+	zai: { name: "智谱 GLM", description: "智谱 AI 开放平台", keyUrl: "https://open.bigmodel.cn/usercenter/apikeys", domain: "bigmodel.cn", icon: "providers/zhipu.svg", color: "#3859ff" },
+	"minimax-cn": { name: "MiniMax", description: "MiniMax 中国站", keyUrl: "https://platform.minimaxi.com/user-center/basic-information/interface-key", domain: "minimaxi.com", icon: "providers/minimax.svg", color: "#f23f5d" },
+	anthropic: { name: "Anthropic Claude", description: "Claude 系列模型", keyUrl: "https://console.anthropic.com/settings/keys", domain: "anthropic.com", color: "#d97757" },
+	openai: { name: "OpenAI", description: "GPT 系列模型", keyUrl: "https://platform.openai.com/api-keys", domain: "openai.com", color: "#10a37f" },
+	google: { name: "Google Gemini", description: "Gemini 系列模型", keyUrl: "https://aistudio.google.com/apikey", domain: "aistudio.google.com", color: "#4285f4" },
+	moonshotai: { name: "Moonshot AI（国际）", description: "Moonshot AI 国际站", keyUrl: "https://platform.moonshot.ai/console/api-keys", domain: "moonshot.ai", icon: "providers/moonshot.svg", color: "#111111" },
+	openrouter: { name: "OpenRouter", description: "一个 Key 调用多家模型", keyUrl: "https://openrouter.ai/keys", domain: "openrouter.ai", color: "#6467f2" },
+	xai: { name: "xAI Grok", description: "Grok 系列模型", keyUrl: "https://console.x.ai", domain: "x.ai", color: "#111111" },
+	mistral: { name: "Mistral", description: "Mistral 系列模型", keyUrl: "https://console.mistral.ai/api-keys", domain: "mistral.ai", color: "#fa520f" },
+	groq: { name: "Groq", description: "高速推理的开源模型", keyUrl: "https://console.groq.com/keys", domain: "groq.com", color: "#f55036" },
+	[CUSTOM_PROVIDER]: { name: "自定义（OpenAI 兼容）", description: "Ollama、LM Studio、vLLM 或中转服务", domain: "", color: "#6a5cf6" },
+};
+
+/** Settings order: Chinese providers first, then international, the custom endpoint last. */
+export const PROVIDER_ORDER = ["deepseek", "moonshotai-cn", "zai", "minimax-cn", "anthropic", "openai", "google", "moonshotai", "openrouter", "xai", "mistral", "groq", CUSTOM_PROVIDER];
+
+export function providerMeta(id: string, fallbackName = id): ProviderMeta {
+	return META[id] ?? { name: fallbackName, description: "", domain: "", color: "#8a8b93" };
+}

@@ -1,0 +1,37 @@
+/* Visible Photopea session: docked above the composer so the user can watch (and take over) the editor. */
+.pp-session {
+	position: fixed;
+	right: 20px;
+	bottom: 112px;
+	z-index: 36;
+	width: min(720px, calc(100vw / var(--zoom, 1) - 40px));
+	display: flex;
+	flex-direction: column;
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: var(--r-lg);
+	box-shadow: var(--shadow-lg), 0 18px 40px -18px rgb(20 20 30 / 28%);
+	overflow: hidden;
+	animation: pp-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.pp-session.busy { border-color: var(--accent-line); }
+.pp-head { display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 12px; border-bottom: 1px solid var(--border); }
+.pp-session.min .pp-head { border-bottom-color: transparent; }
+.pp-logo { width: 26px; height: 26px; flex-shrink: 0; border-radius: 7px; display: grid; place-items: center; background: #18a497; color: #fff; }
+.pp-title { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.pp-title b { font-size: var(--fs-sm); line-height: 1.2; color: var(--fg); }
+.pp-status { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--fs-xs); color: var(--muted); }
+.pp-session.busy .pp-status { color: var(--accent); }
+.pp-status .spinner { width: 10px; height: 10px; border-width: 1.5px; }
+.pp-body { height: min(460px, calc(56vh / var(--zoom, 1))); background: #474747; transition: height 0.2s ease; }
+.pp-session.min .pp-body { height: 0; }
+.pp-body iframe { display: block; width: 100%; height: 100%; border: 0; }
+@keyframes pp-in { from { opacity: 0; transform: translateY(10px); } }
+@media (max-width: 560px) {
+	.pp-session { left: 8px; right: 8px; bottom: 96px; width: auto; }
+	.pp-body { height: calc(44vh / var(--zoom, 1)); }
+}
+@media (prefers-reduced-motion: reduce) {
+	.pp-session { animation: none; }
+	.pp-body { transition: none; }
+}

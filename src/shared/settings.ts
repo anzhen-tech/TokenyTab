@@ -1,0 +1,103 @@
+import type { SearchEngineId } from "./search";
+import type { FocusState } from "./types";
+
+export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high";
+
+export interface CustomEndpoint {
+	/** OpenAI-compatible base URL, e.g. http://localhost:11434/v1 for Ollama. */
+	baseUrl: string;
+	modelId: string;
+	apiKey: string;
+	contextWindow: number;
+}
+
+export interface Settings {
+	/** pi-ai provider id, or "custom" for the OpenAI-compatible endpoint. */
+	provider: string;
+	modelId: string;
+	apiKeys: Record<string, string>;
+	custom: CustomEndpoint;
+	thinkingLevel: ThinkingLevel;
+	userName: string;
+	/** Free-text interests that drive brief ranking and suggestions. */
+	interests: string;
+	feeds: string[];
+	/** Local hour at which the daily brief is generated. */
+	briefHour: number;
+	/** Hostnames that trigger a reminder during focus sessions. */
+	distractions: string[];
+	/** City for the weather widget and the weather tool. */
+	city: string;
+	/** Free-text personal details for filling web forms (name, email, phone, address…); only the get_form_profile tool reads it. */
+	formProfile: string;
+	/** Search engine for the composer's 搜索 mode and Shift+Enter (see shared/search.ts). */
+	searchEngine: SearchEngineId;
+	/** Template with %s for the query; used when searchEngine is "custom". */
+	customSearchUrl: string;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+	provider: "deepseek",
+	modelId: "deepseek-flash",
+	apiKeys: {},
+	custom: { baseUrl: "http://localhost:11434/v1", modelId: "qwen3:8b", apiKey: "", contextWindow: 32768 },
+	thinkingLevel: "off",
+	userName: "",
+	interests: "AI、软件工程、产品设计",
+	feeds: ["https://hnrss.org/frontpage", "https://www.ruanyifeng.com/blog/atom.xml"],
+	briefHour: 8,
+	distractions: ["weibo.com", "bilibili.com", "douyin.com", "youtube.com", "x.com", "twitter.com", "reddit.com"],
+	city: "北京",
+	formProfile: "",
+	searchEngine: "google",
+	customSearchUrl: "",
+};
+
+export interface SettingsRequest {
+	target: "background";
+	type: "get-settings";
+}
+
+export async function loadSettings(): Promise<Settings> {
+	// Offscreen documents only get chrome.runtime; they ask the service worker instead.
+	if (!chrome.storage) return chrome.runtime.sendMessage<SettingsRequest, Settings>({ target: "background", type: "get-settings" });
+	const { settings } = await chrome.storage.local.get("settings");
+	const stored = (settings ?? {}) as Partial<Settings>;
+	return { ...DEFAULT_SETTINGS, ...stored, custom: { ...DEFAULT_SETTINGS.custom, ...stored.custom } };
+}
+
+export async function saveSettings(patch: Partial<Settings>): Promise<Settings> {
+	const next = { ...(await loadSettings()), ...patch };
+	await chrome.storage.local.set({ settings: next });
+	return next;
+}
+
+export function onSettingsChange(fn: (s: Settings) => void): () => void {
+	const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+		if (area === "local" && changes.settings) void loadSettings().then(fn);
+	};
+	chrome.storage.onChanged.addListener(listener);
+	return () => chrome.storage.onChanged.removeListener(listener);
+}
+
+const IDLE_FOCUS: FocusState = { active: false, goal: "", startedAt: 0, endsAt: 0, interruptions: 0, visits: {} };
+
+export async function loadFocus(): Promise<FocusState> {
+	const { focus } = await chrome.storage.local.get("focus");
+	return (focus as FocusState | undefined) ?? IDLE_FOCUS;
+}
+
+export async function saveFocus(focus: FocusState): Promise<void> {
+	await chrome.storage.local.set({ focus });
+}
+
+export function onFocusChange(fn: (f: FocusState) => void): () => void {
+	const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+		if (area === "local" && changes.focus) fn((changes.focus.newValue as FocusState | undefined) ?? IDLE_FOCUS);
+	};
+	chrome.storage.onChanged.addListener(listener);
+	return () => chrome.storage.onChanged.removeListener(listener);
+}
+
+export const today = (d = new Date()): string =>
+	`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;

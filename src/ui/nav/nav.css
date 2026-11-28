@@ -1,0 +1,115 @@
+/* 导航 page and topbar extras on top of styles.css. Sizes, radii and colours come from the tokens only. */
+
+/* ── topbar: two status pills, a divider, then one row of equal 32px icon buttons; the open view is highlighted ── */
+.topbar .right { gap: 8px; }
+.topbar .pill { height: 32px; gap: 6px; padding: 0 12px; font-weight: 500; }
+.topbar .pill svg.i.s { color: var(--muted); }
+.topbar .pill.on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent); }
+.topbar .pill.on svg.i.s { color: var(--accent); }
+.topbar .sep { margin: 0 2px; }
+.tb-icons { display: flex; align-items: center; gap: 2px; }
+.tb-icons .ib { width: 32px; height: 32px; border-radius: var(--r-sm); color: var(--fg-2); }
+.tb-icons .ib:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); color: var(--fg); }
+.tb-icons .ib.on { background: var(--accent-soft); color: var(--accent); }
+.tb-icons .ib svg.i.l { width: 17px; height: 17px; }
+
+/* ── greeting: clicking toggles 简洁模式 ── */
+.page-nav .hello { padding-bottom: 6px; cursor: pointer; user-select: none; border-radius: var(--r-lg); transition: transform .24s var(--ease-out), opacity .2s; }
+.page-nav .hello:hover { transform: translateY(-1px); opacity: .9; }
+.page-nav .hello:active { transform: scale(.99); }
+.page-nav .hello p { margin-top: 10px; color: var(--fg-2); opacity: .8; }
+/* auto fit: compact greeting (styles.css keys this off .page-nav.tight; the fit state lives on .home) */
+.page-nav > .home.tight .hello h1 { font-size: var(--fs-2xl); }
+.page-nav > .home.tight .hello p { display: none; }
+
+/* ── 简洁模式: smooth collapse of nav & pinned cards, lifting the composer up to the visual centre ── */
+.nav-extra { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .46s var(--ease-out), opacity .3s ease, transform .44s var(--ease-out); }
+.nav-extra-in { min-height: 0; overflow: hidden; margin: 0 -16px; padding: 0 16px; }
+.v-home .page-nav { transition: padding-bottom .48s var(--ease-out); }
+.v-home .omni-wrap { transform: translate3d(-50%, 0, 0); transition: transform .48s var(--ease-out); }
+.v-home .omni-row { transition: opacity .26s ease, transform .36s var(--ease-out); }
+.v-home::after { transition: opacity .36s ease; }
+
+.v-home.minimal::after { opacity: 0; }
+.v-home.minimal .page-nav { overflow-y: hidden; padding-bottom: calc(38vh / var(--zoom, 1) + 24px); }
+.v-home.minimal .nav-extra { grid-template-rows: 0fr; opacity: 0; transform: translateY(20px) scale(.985); pointer-events: none; }
+.v-home.minimal .omni-wrap { transform: translate3d(-50%, calc(-58vh / var(--zoom, 1) + 100% - 28px), 0); pointer-events: none; }
+.v-home.minimal .omni-box { pointer-events: auto; }
+.v-home.minimal .omni-row { opacity: 0; transform: translateY(12px); pointer-events: none; }
+/* in minimal mode the composer sits above the centre, so dropdowns open downward into the open space below */
+.v-home.minimal .omni-box > .dropdown { bottom: auto; top: calc(100% + 10px); transform-origin: top center; }
+.v-home.minimal .model-pop { bottom: auto; top: calc(100% + 10px); transform-origin: top right; }
+
+/* ── group switcher: delete button on the active group (customize), inline name input ── */
+.page-nav .sec-head { gap: 8px; }
+.seg button { display: inline-flex; align-items: center; gap: 4px; }
+.seg-x { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-right: -6px; border-radius: 50%; color: var(--muted); }
+.seg-x:hover { background: var(--surface-3); color: var(--fg); }
+.seg-x svg.i { width: 10px; height: 10px; stroke-width: 2.6; }
+.sec-head > .ib.sm { border-radius: var(--r-pill); color: var(--muted); }
+.sec-head > .ib.sm:hover { color: var(--fg); }
+.sec-head .right > .meta { display: inline-flex; align-items: center; gap: 4px; }
+.sec-head .right > .meta .zap { display: inline-flex; }
+.nav-name .inp { width: 150px; height: 34px; padding: 0 14px; border-radius: var(--r-pill); background: var(--surface); }
+
+/* ── site tiles ── */
+/* favicon tiles: neutral surface behind the real icon; the letter tile keeps its brand colour */
+.site-icon.fav { background: var(--surface); box-shadow: 0 0 0 1px var(--border), var(--shadow-xs); }
+.site-icon > img { width: 58%; height: 58%; object-fit: contain; display: block; }
+.site-icon > img.loading { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.site-icon > img[hidden] { display: none; }
+.site-name { margin-top: 1px; }
+.site:hover .site-name { color: var(--fg); }
+/* add / more tiles are buttons */
+button.site { border: 0; background: none; font: inherit; color: inherit; }
+.site-icon.add { color: var(--muted); }
+.site:hover .site-icon.add { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.site.dragging { opacity: .4; }
+[data-view="customize"] .nav-grid a.site { cursor: grab; }
+
+/* rows that are not tiles: top-sites permission prompt / empty state */
+.nav-note { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 76px; border: 0; background: none; color: var(--muted); font-size: var(--fs-sm); }
+button.nav-note:hover { color: var(--accent); }
+
+/* ── add / edit site modal with preset website library ── */
+.modal.add-site-modal { width: min(980px, calc(94vw / var(--zoom, 1))); height: min(760px, calc(88vh / var(--zoom, 1))); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr); border: 1px solid var(--border); background: var(--bg); }
+.modal.add-site-modal.edit-only { width: min(560px, calc(92vw / var(--zoom, 1))); height: auto; grid-template-rows: auto auto; }
+.asm-head { display: flex; align-items: center; gap: 12px; padding: 20px 22px 14px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.asm-head h2 { margin: 0; font-size: var(--fs-lg); font-weight: 650; line-height: var(--lh-tight); }
+.asm-head p { margin: 3px 0 0; }
+.asm-custom { display: flex; align-items: center; gap: 8px; padding: 14px 22px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.modal.add-site-modal.edit-only .asm-custom { border-bottom: 0; padding: 18px 22px 22px; }
+.asm-custom .asm-name { width: 170px; flex-shrink: 0; }
+.asm-toolbar { display: grid; gap: 10px; padding: 14px 22px 10px; }
+.asm-search { width: 100%; height: 38px; }
+.asm-cats { gap: 6px; }
+.asm-cats button { height: 28px; padding: 0 11px; font-size: var(--fs-xs); }
+.asm-body { min-height: 0; overflow-y: auto; padding: 6px 22px 24px; display: grid; gap: 20px; align-content: start; }
+.asm-sec { display: grid; gap: 10px; }
+.asm-sec-head { display: flex; align-items: baseline; gap: 8px; }
+.asm-sec-head h3 { margin: 0; font-size: var(--fs-sm); font-weight: 650; color: var(--fg); }
+.preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.preset-card { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 9px 10px; border-radius: var(--r-md); border: 1px solid var(--border); background: var(--surface); text-align: left; color: var(--fg); transition: border-color .15s, background-color .15s, box-shadow .15s, transform .12s; }
+.preset-card:hover { border-color: var(--border-2); box-shadow: var(--shadow-xs); transform: translateY(-1px); }
+.preset-card.on { border-color: var(--accent-line); background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+.preset-card .site-icon { width: 34px; height: 34px; border-radius: 10px; font-size: 13px; flex-shrink: 0; }
+.preset-info { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.preset-info b { font-size: var(--fs-sm); font-weight: 600; line-height: var(--lh-tight); }
+.preset-info .meta { font-size: var(--fs-2xs); }
+.preset-mark { display: grid; place-items: center; width: 22px; height: 22px; flex-shrink: 0; border-radius: 50%; border: 1.5px solid var(--border-2); color: var(--muted); transition: background-color .15s, border-color .15s, color .15s; }
+.preset-card:hover .preset-mark { border-color: var(--accent); color: var(--accent); }
+.preset-card.on .preset-mark { background: var(--accent); border-color: var(--accent); color: #fff; }
+.preset-mark svg.i { width: 12px; height: 12px; stroke-width: 2.5; }
+@media (max-width: 640px) {
+	.asm-custom { flex-wrap: wrap; }
+	.asm-custom .asm-name { width: 100%; }
+}
+
+/* ── 常用卡片 header and the collapsed chip strip ── */
+.pinned-sec .sec-head { margin-bottom: 10px; }
+.pin-title { gap: 8px; font-size: var(--fs-md); }
+.pin-title > svg.i { width: 15px; height: 15px; }
+.pin-strip .chip { height: 32px; padding: 0 12px 0 5px; }
+.pin-strip .chip .w-icon { width: 22px; height: 22px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent); }
+.pin-strip .chip .w-icon svg.i.s { width: 12px; height: 12px; }
+.pin-strip-note { align-self: center; margin-left: 4px; }

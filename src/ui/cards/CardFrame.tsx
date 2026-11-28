@@ -1,0 +1,216 @@
+import { Copy, LoaderCircle, type LucideIcon, PinIcon, Quote } from "lucide-react";
+import { createContext, type ReactNode, useContext, useState } from "react";
+import { addToBoard, type CardSpec, describeCard } from "../../shared/cards";
+import { newId } from "../../shared/db";
+import type { AsyncAction } from "../hooks";
+import { addMenuSection, copyText } from "../shell/ContextMenu";
+import { Icon, type IconName } from "../shell/Icon";
+import { useCanvas } from "./context";
+import "./cards.css";
+
+/** Where a card renders: inside a board tile (`.w`) or as a complete `.card` in the conversation. */
+export type CardVariant = "tile" | "chat";
+
+/**
+ * Provided by CardView: the spec being rendered and its variant, so every card frame can quote/pin it. Board tiles add
+ * their own controls (放大 / 固定 / 移除) through `tileActions`, rendered in the same action bar as the card's.
+ */
+export const CardHost = createContext<{ card: CardSpec; variant: CardVariant; tileActions?: ReactNode } | null>(null);
+
+/** The enclosing frame's icon, reused by `Empty` so empty states match their card. */
+const FrameIcon = createContext<IconName | undefined>(undefined);
+
+/** Icon tile colours from the prototype; the tinted background is mixed with --surface so dark theme works. */
+export const TONES = {
+	violet: "#7c5cf5",
+	green: "var(--green)",
+	red: "var(--red)",
+	orange: "var(--orange)",
+	yellow: "var(--yellow)",
+	blue: "var(--blue)",
+	indigo: "#4f58e8",
+	teal: "var(--teal)",
+	pink: "#db4b8c",
+	slate: "var(--fg-2)",
+} as const;
+
+export type Tone = keyof typeof TONES;
+
+export function IconButton({
+	icon: Glyph,
+	label,
+	onClick,
+	disabled,
+	active,
+}: {
+	icon: LucideIcon;
+	label: string;
+	onClick: () => void;
+	disabled?: boolean;
+	active?: boolean;
+}) {
+	return (
+		<button type="button" className={`ib sm${active ? " on" : ""}`} title={label} aria-label={label} onClick={onClick} disabled={disabled}>
+			<Glyph className="i s" />
+		</button>
+	);
+}
+
+/** Quote into the composer (both variants) and, in the conversation, pin to the home board. */
+function FrameMenu({ variant, pinned, onQuote, onPin }: { variant: CardVariant; pinned: boolean; onQuote: () => void; onPin: () => void }) {
+	return (
+		<span className="frame-menu">
+			<IconButton icon={Quote} label="引用到对话" onClick={onQuote} />
+			{variant === "chat" && <IconButton icon={PinIcon} label={pinned ? "已固定到首页" : "固定到首页"} active={pinned} disabled={pinned} onClick={onPin} />}
+		</span>
+	);
+}
+
+export function CardFrame({
+	icon,
+	tone,
+	badge,
+	title,
+	subtitle,
+	actions,
+	children,
+	input,
+	footer,
+	className,
+}: {
+	icon: IconName;
+	tone: Tone;
+	/** Replaces the icon tile (e.g. a website tool's favicon badge). */
+	badge?: ReactNode;
+	title: ReactNode;
+	subtitle?: ReactNode;
+	/** Card-specific head actions; quote / pin are added by the frame. */
+	actions?: ReactNode;
+	children?: ReactNode;
+	/** Capture field under the body (`.mini-input`); hidden on the pinned grid. */
+	input?: ReactNode;
+	footer?: ReactNode;
+	/** Extra class on the body. */
+	className?: string;
+}) {
+	const host = useContext(CardHost);
+	const canvas = useCanvas();
+	const [pinned, setPinned] = useState(false);
+	if (!host) throw new Error("CardFrame outside CardView");
+	const color = TONES[tone];
+	const mark = badge ?? (
+		<span className="w-icon" style={{ background: `color-mix(in srgb, ${color} 14%, var(--surface))`, color }}>
+			<Icon name={icon} size="s" />
+		</span>
+	);
+	const quote = () => canvas.quote({ id: newId(), label: describeCard(host.card).slice(0, 24), context: describeCard(host.card) });
+	const pin = async () => {
+		await addToBoard(host.card, { pinned: true });
+		setPinned(true);
+		canvas.toast("已固定到首页");
+	};
+	const menu = <FrameMenu variant={host.variant} pinned={pinned} onQuote={quote} onPin={() => void pin()} />;
+	const body = <FrameIcon.Provider value={icon}>{children}</FrameIcon.Provider>;
+
+	if (host.variant === "tile")
+		return (
+			<>
+				<div className="w-head">
+					{mark}
+					<div className="grow">
+						<div className="w-title ellipsis">{title}</div>
+						{subtitle && <div className="w-sub ellipsis">{subtitle}</div>}
+					</div>
+					<div className="acts">
+						{actions}
+						{actions && <span className="acts-sep" aria-hidden />}
+						{menu}
+						{host.tileActions}
+					</div>
+				</div>
+				<div className={`w-body ${className ?? ""}`}>{body}</div>
+				{input}
+				{footer && <div className="w-foot">{footer}</div>}
+			</>
+		);
+
+	return (
+		<section
+			className="card"
+			onContextMenu={(e) =>
+				addMenuSection(e, {
+					title: typeof title === "string" ? title : undefined,
+					items: [
+						{
+							label: "引用到对话",
+							icon: <Quote />,
+							run: () => {
+								quote();
+								canvas.toast("已引用到输入框");
+							},
+						},
+						{ label: pinned ? "已固定到首页" : "固定到首页", icon: <PinIcon />, disabled: pinned, run: () => void pin() },
+						{ label: "复制内容", icon: <Copy />, run: () => copyText(describeCard(host.card), canvas.toast) },
+					],
+				})
+			}
+		>
+			<div className="card-head">
+				{mark}
+				<div className="grow">
+					<b>{title}</b>
+					{subtitle && <div className="meta">{subtitle}</div>}
+				</div>
+				<div className="acts">
+					{actions}
+					{menu}
+				</div>
+			</div>
+			<div className={`card-body ${className ?? ""}`}>{body}</div>
+			{input}
+			{footer && <div className="card-foot">{footer}</div>}
+		</section>
+	);
+}
+
+export function Status({ action, label = "AI 处理中…" }: { action: AsyncAction; label?: string }) {
+	if (action.busy)
+		return (
+			<div className="status">
+				<LoaderCircle className="i s spin" /> {label}
+			</div>
+		);
+	if (action.error)
+		return (
+			<button type="button" className="status error" onClick={action.clearError} title="点击关闭">
+				{action.error}
+			</button>
+		);
+	return null;
+}
+
+/** Centered, muted empty state; inside a card it shows the card's icon unless `icon` overrides it. */
+export function Empty({ children, icon }: { children: ReactNode; icon?: IconName }) {
+	const frameIcon = useContext(FrameIcon);
+	const glyph = icon ?? frameIcon;
+	return (
+		<div className="card-empty">
+			{glyph && (
+				<span className="card-empty-ico">
+					<Icon name={glyph} />
+				</span>
+			)}
+			<span>{children}</span>
+		</div>
+	);
+}
+
+export function Skeleton({ lines = 3 }: { lines?: number }) {
+	return (
+		<div className="skeleton" aria-busy="true">
+			{Array.from({ length: lines }, (_, i) => (
+				<span key={i} style={{ width: `${90 - i * 18}%` }} />
+			))}
+		</div>
+	);
+}

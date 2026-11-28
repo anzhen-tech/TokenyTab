@@ -1,0 +1,56 @@
+/* 标签整理方案 (tabplan.tsx): Chrome-style group labels and tab chips, a proportion bar, a close list. Tokens only. */
+
+.tp-body { gap: 0; }
+
+/* proportion of open tabs per group; hovering a group lights its segment */
+.tp-bar { display: flex; gap: 3px; height: 6px; margin: 2px 0 4px; }
+.tp-seg { flex: var(--n) 1 0; min-width: 6px; border-radius: 3px; background: var(--group); transition: opacity .2s, flex-grow .35s var(--ease-out, ease); }
+.tp-seg.loose { background: var(--surface-3); }
+.tp-seg.close { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--red) 55%, transparent) 0 3px, color-mix(in srgb, var(--red) 22%, transparent) 3px 6px); }
+.tp-bar.focus .tp-seg:not(.on) { opacity: .28; }
+
+/* one group: label chip + reason, then its tabs */
+.tp-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; padding: 12px 0; }
+.tp-group + .tp-group, .tp-close { border-top: 1px solid var(--border); }
+.tp-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tp-chip { display: inline-flex; align-items: center; gap: 7px; max-width: 60%; height: 24px; padding: 0 4px 0 10px; border-radius: 8px; background: color-mix(in srgb, var(--group) 16%, var(--surface)); color: color-mix(in srgb, var(--group) 72%, var(--fg)); font-size: var(--fs-xs); font-weight: 650; flex-shrink: 0; }
+.tp-chip b { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 5px; background: color-mix(in srgb, var(--group) 22%, var(--surface)); font-size: var(--fs-2xs); font-weight: 700; font-variant-numeric: tabular-nums; }
+.tp-reason { min-width: 0; color: var(--muted); font-size: var(--fs-xs); }
+.tp-group.empty .tp-chip { opacity: .55; }
+
+/* tab chips: like browser tabs, with the group's colour as an underline */
+.tp-tabs { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.tp-tab { position: relative; display: inline-flex; align-items: center; max-width: 100%; height: 30px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); transition: border-color .15s, background-color .15s; }
+.tp-loose { --group: var(--border-2); }
+.tp-loose .tp-chip { background: var(--surface-2); color: var(--fg-2); }
+.tp-loose .tp-chip b { background: var(--surface-3); }
+.tp-loose .tp-tab::after { opacity: 0; }
+.tp-tab::after { content: ""; position: absolute; left: 9px; right: 9px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--group); opacity: .75; transition: opacity .15s; }
+.tp-tab:hover { border-color: var(--border-2); }
+.tp-tab-main { display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 240px; height: 100%; padding: 0 10px 0 9px; border: 0; background: none; color: var(--fg-2); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+.tp-tab:hover .tp-tab-main { color: var(--fg); }
+.tp-tab-main .fav-img { width: 14px; height: 14px; }
+.tp-tab-x { display: none; place-items: center; width: 20px; height: 20px; margin: 0 4px 0 -4px; border: 0; border-radius: 5px; background: none; color: var(--muted); cursor: pointer; flex-shrink: 0; }
+.tp-tab-x .i { width: 12px; height: 12px; }
+.tp-tab:hover .tp-tab-x, .tp-tab.closing .tp-tab-x, .tp-tab-x:focus-visible { display: grid; }
+.tp-tab-x:hover { background: var(--surface-2); color: var(--fg); }
+.tp-tab.closing { border-style: dashed; background: transparent; }
+.tp-tab.closing::after { opacity: 0; }
+@container card (min-width: 720px) { .tp-tab-main { max-width: 340px; } }
+.tp-tab.closing .tp-tab-main { color: var(--muted); text-decoration: line-through; }
+.tp-tab.closing .fav-img { opacity: .45; filter: grayscale(1); }
+
+/* tabs to close */
+.tp-close { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding-top: 12px; }
+.tp-close-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; color: var(--fg); font-size: var(--fs-xs); font-weight: 650; }
+.tp-close-head .meta { font-weight: 400; }
+.tp-close-row { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 34px; margin: 0 -8px; padding: 4px 8px; border: 0; border-radius: var(--r-sm); background: none; color: var(--fg); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; transition: background-color .12s; }
+.tp-close-row:not(:disabled):hover { background: var(--surface-2); }
+.tp-close-row:hover .cb:not(.on) { border-color: var(--red); }
+.tp-close-row .cb.on { background: var(--red); border-color: var(--red); }
+.tp-close-row:disabled { cursor: default; }
+.tp-close-title { flex: 1; min-width: 0; }
+.tp-close-row.on .tp-close-title { color: var(--muted); text-decoration: line-through; }
+.tp-why { flex-shrink: 0; max-width: 42%; padding: 2px 8px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--fg-2); font-size: var(--fs-2xs); }
+
+html[data-card="glass"] .tp-tab { background: color-mix(in srgb, var(--surface) 55%, transparent); }

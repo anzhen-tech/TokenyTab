@@ -1,0 +1,184 @@
+// 网站 card: a grid of site links like the 导航 grid, one list kept in kv. A tile opens its site; resting on it shows
+// its × (撤销 in the toast). 编辑: click a tile to change it, drag tiles to reorder. 添加 opens the 导航 site picker.
+import { Pencil } from "lucide-react";
+import { type CSSProperties, type DragEvent, useMemo, useState } from "react";
+import { iconRadius } from "../../shared/appearance";
+import { newId } from "../../shared/db";
+import { KV } from "../../shared/features/planner";
+import { hostname, type NavSite, normalizeUrl, siteColor, siteLetter } from "../../shared/nav";
+import { toolsForUrl } from "../../shared/sitetools/store";
+import { useKv } from "../hooks";
+import { AddSiteModal, type SiteModalDraft, urlKey } from "../nav/AddSiteModal";
+import { moveItem } from "../nav/NavSites";
+import { SiteIcon } from "../nav/SiteIcon";
+import { siteMenu } from "../nav/siteMenu";
+import { addMenuSection } from "../shell/ContextMenu";
+import { useShell } from "../shell/context";
+import { Icon } from "../shell/Icon";
+import type { Reference } from "../thread/session";
+import { CardFrame, IconButton } from "./CardFrame";
+import { useCanvas } from "./context";
+import { useLinkTarget } from "./parts";
+
+/** Icon size in the card: a notch below the 导航 grid, so two rows fit a one-row tile. */
+const ICON = 40;
+
+export function SitesCard() {
+	const canvas = useCanvas();
+	const { appearance, siteTools, enabledToolIds, references, setReferences } = useShell();
+	const [sites, setSites] = useKv<NavSite[]>(KV.sites, []);
+	const [editingOn, setEditing] = useState(false);
+	const [draft, setDraft] = useState<SiteModalDraft>();
+	const [dragId, setDragId] = useState<string>();
+	const target = useLinkTarget();
+	const enabledTools = useMemo(() => siteTools.filter((t) => enabledToolIds.has(t.id)), [siteTools, enabledToolIds]);
+	const editing = editingOn && sites.length > 0;
+	const iconVars = { "--icon": `${ICON}px`, "--icon-r": iconRadius(appearance.iconShape, ICON) } as CSSProperties;
+	const mention = (refs: Reference[]) => setReferences([...references, ...refs.filter((r) => !references.some((x) => x.id === r.id))]);
+
+	const saveCustom = (data: { id?: string; title: string; url: string }): boolean => {
+		const url = normalizeUrl(data.url);
+		if (!url) {
+			canvas.toast("网址无效，请检查后重试");
+			return false;
+		}
+		const title = data.title.trim() || hostname(url);
+		const id = data.id;
+		setSites((list) => (id ? list.map((s) => (s.id === id ? { ...s, title, url } : s)) : [...list, { id: newId(), title, url }]));
+		canvas.toast(id ? `已更新「${title}」` : `已添加「${title}」`);
+		return true;
+	};
+
+	const togglePreset = (preset: { title: string; url: string }) => {
+		const key = urlKey(preset.url);
+		const added = sites.some((s) => urlKey(s.url) === key);
+		setSites((list) => (list.some((s) => urlKey(s.url) === key) ? list.filter((s) => urlKey(s.url) !== key) : [...list, { id: newId(), title: preset.title, url: preset.url }]));
+		canvas.toast(added ? `已移除「${preset.title}」` : `已添加「${preset.title}」`);
+	};
+
+	/** 撤销 puts the tile back where it was, keeping whatever changed in between. */
+	const removeSite = (s: NavSite) => {
+		const index = sites.findIndex((x) => x.id === s.id);
+		setSites((list) => list.filter((x) => x.id !== s.id));
+		canvas.toast(`已移除「${s.title}」`, {
+			label: "撤销",
+			run: () => setSites((list) => (list.some((x) => x.id === s.id) ? list : [...list.slice(0, index), s, ...list.slice(index)])),
+		});
+	};
+
+	const dragProps = (s: NavSite) =>
+		editing
+			? {
+					draggable: true,
+					onDragStart: (e: DragEvent) => {
+						setDragId(s.id);
+						e.dataTransfer.effectAllowed = "move";
+					},
+					onDragOver: (e: DragEvent) => {
+						if (dragId && dragId !== s.id) e.preventDefault();
+					},
+					onDrop: (e: DragEvent) => {
+						e.preventDefault();
+						if (dragId) setSites((list) => moveItem(list, dragId, s.id));
+						setDragId(undefined);
+					},
+					onDragEnd: () => setDragId(undefined),
+				}
+			: {};
+
+	return (
+		<CardFrame
+			icon="globe"
+			tone="teal"
+			title="网站"
+			subtitle={sites.length ? `${sites.length} 个网站` : "放几个常用网站，一键打开"}
+			className="fun-col"
+			actions={sites.length > 0 && <IconButton icon={Pencil} label={editing ? "完成编辑" : "编辑：点网站修改，拖动排序"} active={editing} onClick={() => setEditing(!editing)} />}
+		>
+			<div className="fun-scroll">
+				<div
+					className={`sites-grid${editing ? " editing" : ""}`}
+					style={iconVars}
+					onContextMenu={(e) =>
+						addMenuSection(e, {
+							fallback: true,
+							items: [
+								{ label: "添加网站", icon: <Icon name="plus" size="s" />, run: () => setDraft({ title: "", url: "" }) },
+								...(sites.length ? [{ label: editing ? "完成编辑" : "编辑网站", icon: <Icon name="pencil" size="s" />, hint: "点网站修改 · 拖动排序", run: () => setEditing(!editing) }] : []),
+							],
+						})
+					}
+				>
+					{sites.map((s) => {
+						const brand = toolsForUrl(siteTools, s.url)[0];
+						const tools = toolsForUrl(enabledTools, s.url);
+						return (
+							<a
+								key={s.id}
+								className={`site${dragId === s.id ? " dragging" : ""}`}
+								href={s.url}
+								target={target}
+								rel="noreferrer"
+								title={editing ? `点击编辑「${s.title}」，拖动排序` : `${s.title}\n${hostname(s.url)}`}
+								onClick={
+									editing
+										? (e) => {
+												e.preventDefault();
+												setDraft({ id: s.id, title: s.title, url: s.url });
+											}
+										: undefined
+								}
+								{...dragProps(s)}
+								onContextMenu={(e) =>
+									addMenuSection(
+										e,
+										...siteMenu(s, {
+											sameTab: !target,
+											toast: canvas.toast,
+											tools,
+											mention,
+											edit: () => setDraft({ id: s.id, title: s.title, url: s.url }),
+											remove: () => removeSite(s),
+										}),
+									)
+								}
+							>
+								<SiteIcon key={s.url} url={s.url} color={brand?.color ?? siteColor(s.url)} letter={brand?.icon ?? siteLetter(s.title, s.url)}>
+									{tools.length > 0 && (
+										<span className="badge-tool" title={`AI 可调用：${tools.map((t) => `${t.site} · ${t.action}`).join("、")}`}>
+											<Icon name="zap" filled />
+										</span>
+									)}
+									<span
+										className="rm-site"
+										role="button"
+										tabIndex={-1}
+										title={`移除「${s.title}」`}
+										aria-label={`移除「${s.title}」`}
+										onClick={(e) => {
+											e.preventDefault();
+											e.stopPropagation();
+											removeSite(s);
+										}}
+									>
+										<Icon name="x" />
+									</span>
+								</SiteIcon>
+								<span className="site-name">{s.title}</span>
+							</a>
+						);
+					})}
+					<button type="button" className="site" onClick={() => setDraft({ title: "", url: "" })}>
+						<span className="site-icon add">
+							<Icon name="plus" />
+						</span>
+						<span className="site-name">添加</span>
+					</button>
+				</div>
+			</div>
+			{draft && (
+				<AddSiteModal groupName="网站卡片" existing={sites} draft={draft} onClose={() => setDraft(undefined)} onSaveCustom={saveCustom} onTogglePreset={togglePreset} />
+			)}
+		</CardFrame>
+	);
+}

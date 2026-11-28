@@ -1,0 +1,68 @@
+/* Motion: entrances for every surface, hover/press feedback. Disabled by html[data-motion="reduced"]
+   (styles.css) and by the OS reduced-motion preference below. Only opacity/transform are animated. */
+
+:root {
+	--ease-out: cubic-bezier(.2, .8, .2, 1);
+	--ease-spring: cubic-bezier(.3, 1.3, .5, 1);
+}
+
+@keyframes tt-fade { from { opacity: 0; } }
+@keyframes tt-rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes tt-drop { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
+@keyframes tt-pop { from { opacity: 0; transform: scale(.96); } }
+@keyframes tt-slide-left { from { transform: translateX(100%); } }
+@keyframes tt-slide-from-left { from { opacity: .6; transform: translateX(-100%); } }
+@keyframes tt-slide-up { from { opacity: .4; transform: translateY(48px); } }
+@keyframes tt-dropdown { from { opacity: 0; transform: translateY(8px) scale(.985); } }
+
+/* overlays */
+.backdrop, .modal-backdrop { animation: tt-fade .2s ease-out backwards; }
+.drawer { animation: tt-slide-left .34s var(--ease-out) backwards; }
+.sheet { animation: tt-slide-up .38s var(--ease-out) backwards; }
+.modal { animation: tt-pop .26s var(--ease-spring) backwards; }
+.popover { transform-origin: top right; animation: tt-drop .22s var(--ease-out) backwards; }
+.omni-box > .dropdown { transform-origin: bottom center; animation: tt-dropdown .18s var(--ease-out) backwards; }
+
+/* views: home ↔ chat */
+.v-home .pages, .v-chat .chat { animation: tt-fade .28s ease-out backwards; }
+
+/* conversation: each turn rises in; tool cards follow their step */
+.chat > .u, .chat > .a, .panel-log > .u, .panel-log > .a { animation: tt-rise .32s var(--ease-out) backwards; }
+.chat .a > .card, .panel-log .a > .card, .chat .a > .proc, .panel-log .a > .proc { animation: tt-rise .3s var(--ease-out) backwards; }
+.proc-steps > .proc-step { animation: tt-rise .25s var(--ease-out) backwards; }
+.confirm-bar { animation: tt-rise .26s var(--ease-spring) backwards; }
+
+/* greeting and navigation settle in once, staggered */
+.hello { animation: tt-rise .45s var(--ease-out) backwards; }
+.nav-grid { animation: tt-rise .45s .05s var(--ease-out) backwards; }
+.nav-grid .site { animation: tt-rise .4s var(--ease-out) backwards; }
+.nav-grid .site:nth-child(1) { animation-delay: .06s; }
+.nav-grid .site:nth-child(2) { animation-delay: .09s; }
+.nav-grid .site:nth-child(3) { animation-delay: .12s; }
+.nav-grid .site:nth-child(4) { animation-delay: .15s; }
+.nav-grid .site:nth-child(5) { animation-delay: .18s; }
+.nav-grid .site:nth-child(6) { animation-delay: .21s; }
+.nav-grid .site:nth-child(7) { animation-delay: .24s; }
+.nav-grid .site:nth-child(8) { animation-delay: .27s; }
+.nav-grid .site:nth-child(9) { animation-delay: .3s; }
+.nav-grid .site:nth-child(n + 10) { animation-delay: .33s; }
+.omni-wrap .omni-box { animation: tt-rise .5s .1s var(--ease-out) backwards; }
+
+/* hover / press feedback */
+.site .site-icon { transition: transform .22s var(--ease-spring); }
+.site:hover .site-icon { transform: translateY(-2px) scale(1.04); }
+.site:active .site-icon { transform: scale(.94); }
+.btn, .chip, .pill, .ib, .tb, .mode, .send, .qa, .lib-item, .dd-item, .cats button, .seg button, .choice button { transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s, transform .12s; }
+.btn:active, .chip:active, .pill:active, .ib:active, .tb:active, .send:active, .cats button:active, .seg button:active, .choice button:active { transform: scale(.96); }
+.send.big { transition: transform .18s var(--ease-spring), filter .15s, box-shadow .2s; }
+.send.big:hover { transform: translateY(-1px); box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 45%, transparent); }
+.tool, .card, .feat-card { transition: border-color .15s, box-shadow .2s, transform .2s var(--ease-out); }
+.tool:hover, .feat-card:hover { transform: translateY(-2px); }
+.w { transition: box-shadow .2s, border-color .15s; }
+.w:hover { box-shadow: 0 2px 4px rgb(20 20 30 / 5%), 0 12px 30px rgb(20 20 30 / 8%); }
+.accents button, .wp { transition: box-shadow .18s, transform .18s var(--ease-spring); }
+.accents button:hover, .wp:hover { transform: scale(1.06); }
+
+@media (prefers-reduced-motion: reduce) {
+	*, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
+}

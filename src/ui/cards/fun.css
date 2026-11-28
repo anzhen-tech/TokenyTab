@@ -1,0 +1,186 @@
+/* 娱乐 cards (热榜, 每日一图, 喜加一, 今日诗词, 摸鱼日历), the 网站 card and the column layout shared with the 功能 cards.
+   Tiles have a fixed height: the body is a flex column and only `.fun-scroll` scrolls. Span-dependent layouts
+   query the frame's `card` container (the tile / chat body): ~276px at 1 column, ~600px at 2, wider in chat
+   and in the 放大 view. */
+
+/* ── shared layout ── */
+.w-body.fun-col, .card-body.fun-col { display: flex; flex-direction: column; gap: 8px; }
+/* tiles have a fixed height, so the body is also a height container: `@container card (min-height: …)` */
+.w-body.fun-col { padding-bottom: 12px; container-type: size; }
+.w-body.fun-col:has(+ .w-foot), .w-body.fun-col:has(+ .mini-input) { padding-bottom: 0; }
+.fun-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: transparent transparent; margin-right: -8px; padding-right: 8px; }
+.fun-scroll:hover { scrollbar-color: var(--border-2) transparent; }
+.card-body .fun-scroll { flex: none; max-height: 360px; }
+.fun-col > * { flex-shrink: 0; }
+.fun-col > .fun-scroll { flex-shrink: 1; }
+
+/* ── 热榜 ── */
+.hot-tabs { align-self: flex-start; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.hot-tabs button { padding: 0 9px; }
+.hot-row { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 0; color: var(--fg); font-size: var(--fs-sm); line-height: var(--lh-tight); min-width: 0; }
+.hot-row + .hot-row { border-top: 1px solid var(--border); }
+.hot-main { display: grid; flex: 1; min-width: 0; gap: 2px; transition: color .12s; }
+.hot-row:hover .hot-main > :first-child { color: var(--accent); }
+.hot-note { display: none; font-size: var(--fs-xs); color: var(--muted); }
+.hot-rank { display: grid; place-items: center; width: 20px; height: 20px; flex-shrink: 0; border-radius: var(--r-xs); background: var(--surface-2); color: var(--muted); font-size: var(--fs-2xs); font-weight: 700; font-variant-numeric: tabular-nums; }
+.hot-rank.top1 { background: color-mix(in srgb, var(--red) 15%, var(--surface)); color: var(--red); }
+.hot-rank.top2 { background: color-mix(in srgb, var(--orange) 15%, var(--surface)); color: var(--orange); }
+.hot-rank.top3 { background: color-mix(in srgb, var(--yellow) 18%, var(--surface)); color: var(--yellow); }
+.hot-heat { flex-shrink: 0; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* wide (chat, 放大): a second line with the excerpt / author */
+@container card (min-width: 720px) {
+	.hot-note { display: block; }
+	.hot-row { min-height: 52px; }
+	.hot-rank { align-self: start; margin-top: 1px; }
+}
+
+/* ── 每日一图 ── */
+.dimg { position: relative; flex: 1; min-height: 0; margin: 0; border-radius: var(--r-md); overflow: hidden; background: var(--surface-2); }
+.fun-col > .dimg { flex-shrink: 1; }
+.card-body .dimg { flex: none; aspect-ratio: 16 / 9; }
+.dimg-loading { background: linear-gradient(90deg, var(--surface-2), var(--surface-3), var(--surface-2)); background-size: 200% 100%; animation: card-shimmer 1.4s linear infinite; }
+.card-body .dimg-loading { aspect-ratio: 16 / 9; }
+.dimg img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .35s, transform .6s ease; }
+.dimg.ready img { opacity: 1; }
+.dimg:hover img { transform: scale(1.03); }
+.dimg-nav { position: absolute; top: 50%; z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; margin-top: -24px; padding: 0; border: 0; border-radius: 50%; background: rgb(0 0 0 / 38%); color: #fff; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); opacity: 0; transition: opacity .15s, background-color .15s; }
+.dimg-nav.prev { left: 8px; }
+.dimg-nav.next { right: 8px; }
+.dimg:hover .dimg-nav:not(:disabled), .dimg-nav:focus-visible { opacity: 1; }
+.dimg-nav:hover { background: rgb(0 0 0 / 58%); }
+.dimg-nav .i { width: 16px; height: 16px; }
+/* caption sits on the photo, so it is light-on-dark in every theme */
+.dimg figcaption { position: absolute; inset: auto 0 0; display: grid; gap: 1px; padding: 28px 12px 10px; background: linear-gradient(transparent, rgb(0 0 0 / 66%)); color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / 35%); }
+.dimg figcaption b { font-size: var(--fs-sm); font-weight: 600; line-height: var(--lh-tight); }
+.dimg figcaption a, .dimg figcaption span { font-size: var(--fs-2xs); color: rgb(255 255 255 / 80%); line-height: var(--lh-tight); }
+.dimg figcaption a:hover { color: #fff; text-decoration: underline; }
+@container card (min-width: 720px) {
+	.dimg figcaption { padding: 48px 18px 14px; }
+	.dimg figcaption b { font-size: var(--fs-lg); }
+	.dimg figcaption a, .dimg figcaption span { font-size: var(--fs-xs); }
+	.dimg-nav { width: 36px; height: 36px; margin-top: -30px; }
+	.dimg-nav.prev { left: 12px; }
+	.dimg-nav.next { right: 12px; }
+}
+/* board tile: the photo is the whole tile and the head floats over it (in 放大 and chat it stays a 16:9 frame) */
+.w:not(.w-zoom):has(> .w-body > .dimg) > .w-body { position: absolute; inset: 0; padding: 0; overflow: hidden; }
+.w:not(.w-zoom):has(> .w-body > .dimg) > .w-body > .dimg { border-radius: 0; }
+.w:not(.w-zoom):has(> .w-body > .dimg) > .w-head { z-index: 1; padding-bottom: 28px; margin-bottom: auto; background: linear-gradient(rgb(0 0 0 / 46%), transparent); color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / 30%); }
+.w:not(.w-zoom):has(> .w-body > .dimg) > .w-head .w-sub { color: rgb(255 255 255 / 78%); }
+.w:not(.w-zoom):has(> .w-body > .dimg) > .w-head .w-icon { background: rgb(255 255 255 / 20%) !important; color: #fff !important; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: none; }
+.w:not(.w-zoom):has(> .w-body > .dimg) > .w-head .acts { text-shadow: none; }
+
+/* ── 喜加一: covers in one balanced row — 3 per row (4 when there are 4+), each column the same width, the row
+   centred when there are fewer games; a compact list in one narrow column ── */
+.games { --g: 12px; --cols: 3; flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, calc((100% - (var(--cols) - 1) * var(--g)) / var(--cols)))); justify-content: center; gap: 12px var(--g); align-content: safe center; }
+.games.four { --cols: 4; }
+.game { display: grid; gap: 3px; align-content: start; min-width: 0; color: var(--fg); }
+.game-cover { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: var(--r-sm); overflow: hidden; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); }
+.game-cover img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .3s ease; }
+.game:hover .game-cover img { transform: scale(1.05); }
+.game b { margin-top: 4px; font-size: var(--fs-sm); font-weight: 600; line-height: var(--lh-tight); transition: color .12s; }
+.game:hover b { color: var(--accent); }
+.game .meta s { margin-left: 6px; opacity: .75; }
+.game-badge { position: absolute; left: 6px; top: 6px; padding: 2px 7px; border-radius: var(--r-pill); background: var(--green); color: #fff; font-size: var(--fs-2xs); font-weight: 600; line-height: 1.4; box-shadow: 0 1px 3px rgb(0 0 0 / 20%); }
+.game.upcoming .game-badge { background: rgb(20 20 28 / 62%); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.game-desc { display: none; font-size: var(--fs-xs); line-height: var(--lh); color: var(--fg-2); }
+/* short tiles (导航 row, 2×1): flatter covers so a whole row fits without scrolling */
+@container card (max-height: 200px) { .game-cover { aspect-ratio: 2 / 1; } }
+@container card (max-height: 160px) { .game-cover { aspect-ratio: 5 / 2; } }
+/* tall tiles, 放大, chat: bigger titles and a blurb */
+@container card (min-height: 300px) and (min-width: 421px) {
+	.games { --g: 16px; row-gap: 18px; }
+	.game b { font-size: var(--fs-md); }
+	.game-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+}
+.w-zoom .games, .card-body .games { --g: 16px; row-gap: 20px; }
+.w-zoom .game b, .card-body .game b { font-size: var(--fs-md); }
+.w-zoom .game-desc, .card-body .game-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+@container card (max-width: 420px) {
+	.games { grid-template-columns: minmax(0, 1fr); gap: 0; }
+	.game { grid-template-columns: 88px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 10px; row-gap: 2px; align-content: center; min-height: 62px; padding: 6px 0; }
+	.game + .game { border-top: 1px solid var(--border); }
+	.game-cover { grid-row: 1 / 3; aspect-ratio: 16 / 9; }
+	.game b { margin-top: 0; align-self: end; }
+	.game .meta { align-self: start; }
+	.game-badge { left: 4px; top: 4px; padding: 0 5px; font-size: .68rem; }
+	.game-desc { display: none !important; }
+}
+@container card (max-width: 420px) and (min-height: 300px) {
+	.game { grid-template-columns: 128px minmax(0, 1fr); min-height: 84px; padding: 8px 0; }
+}
+
+/* ── 今日诗词 / 一言 ── */
+.w-body.poem-body { justify-content: center; }
+.poem { display: grid; gap: 8px; margin: 0; padding: 2px 0 2px 14px; border-left: 3px solid color-mix(in srgb, var(--teal) 50%, transparent); transition: opacity .2s; }
+.poem cite::before { content: "—— "; }
+.poem.fading { opacity: .45; }
+.poem p { margin: 0; font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", STSong, SimSun, serif; font-size: var(--fs-xl); line-height: 1.6; letter-spacing: .04em; color: var(--fg); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.card-body .poem p { display: block; }
+.poem cite { font-style: normal; font-size: var(--fs-xs); color: var(--muted); text-align: right; }
+@container card (min-width: 520px) {
+	.poem { padding-left: 18px; }
+	.poem p { font-size: var(--fs-2xl); }
+}
+/* wide (放大, chat): a centred quote — big serif text, a short rule, the source underneath */
+@container card (min-width: 720px) {
+	.poem { align-self: center; justify-items: center; gap: 16px; width: 100%; max-width: 36em; padding: 28px 0 20px; border-left: 0; text-align: center; }
+	.poem p { font-size: 1.9rem; line-height: 1.7; -webkit-line-clamp: 6; text-wrap: balance; }
+	.poem cite { display: flex; align-items: center; gap: 10px; font-size: var(--fs-sm); text-align: center; }
+	.poem cite::before { content: ""; width: 24px; height: 1.5px; border-radius: 1px; background: color-mix(in srgb, var(--teal) 55%, transparent); }
+}
+
+/* ── 摸鱼日历: hero over three stats; side by side once there is room ── */
+.moyu { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
+.moyu-hero { display: grid; gap: 2px; min-width: 0; }
+.moyu-big { font-size: var(--fs-display); font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.moyu-hero > .meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.moyu-bar { display: block; height: 6px; margin-top: 6px; border-radius: var(--r-pill); background: var(--surface-3); overflow: hidden; }
+.moyu-bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--orange), color-mix(in srgb, var(--orange) 55%, var(--yellow))); transition: width 1s linear; }
+.moyu-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: auto; }
+.moyu-stat { display: grid; gap: 1px; min-width: 0; padding: 7px 9px; border-radius: var(--r-md); background: var(--surface-2); }
+.moyu-stat b { font-size: var(--fs-sm); font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+@container card (min-width: 520px) {
+	.moyu { flex-direction: row; align-items: center; gap: 20px; }
+	.moyu-hero { flex: 1; }
+	.moyu-stats { flex: 1.25; margin-top: 0; }
+}
+@container card (min-width: 720px) {
+	.moyu-big { font-size: 3rem; }
+	.moyu-stat { padding: 12px 14px; gap: 4px; }
+	.moyu-stat b { font-size: var(--fs-xl); }
+}
+/* tiles know their height: hide the stats in the pinned row, scale up in tall tiles */
+.w-body.fun-col > .moyu { container: moyu / size; }
+@container moyu (max-height: 130px) and (max-width: 519px) {
+	.moyu-stats { display: none; }
+}
+@container moyu (min-height: 250px) {
+	.moyu-hero { margin-block: auto; }
+	.moyu-big { font-size: 3rem; }
+	.moyu-stat { padding: 12px 14px; gap: 4px; }
+	.moyu-stat b { font-size: var(--fs-xl); }
+}
+.moyu-form { display: grid; gap: 8px; }
+.moyu-form label { display: flex; align-items: center; gap: 10px; font-size: var(--fs-sm); color: var(--fg-2); }
+.moyu-form label > span:first-child { width: 48px; flex-shrink: 0; }
+.moyu-form input { height: 32px; min-width: 0; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); color: var(--fg); font: inherit; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; outline: none; }
+.moyu-form input[type="number"] { width: 64px; }
+.moyu-form input:focus { border-color: var(--accent); }
+
+/* ── 网站: the 导航 tiles (.site in styles.css / nav.css) in a denser auto-fill grid; the card sets --icon ── */
+.sites-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 0 4px; align-content: start; }
+.sites-grid .site { gap: 6px; padding: 8px 2px 6px; color: inherit; text-decoration: none; }
+.sites-grid.editing a.site { cursor: grab; }
+.sites-grid.editing .site .rm-site { visibility: visible; opacity: 1; transform: none; transition-delay: 0s; }
+@container card (min-width: 720px) {
+	.sites-grid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 4px 8px; }
+}
+
+/* ── 放大 (.w-zoom): the zoomed tile sizes to its content, so drop the height containers and let the body
+   scroll instead of the inner lists ── */
+.w-zoom .w-body.fun-col { container-type: inline-size; }
+.w-zoom .w-body.fun-col > .moyu, .w-zoom .w-body.fun-col > .cd-main { container-type: normal; }
+.w-zoom .fun-col > .fun-scroll, .w-zoom .cd-main > .fun-scroll { flex: none; overflow: visible; }
+.w-zoom .fun-col > .dimg { flex: none; aspect-ratio: 16 / 9; }
+.w-zoom .moyu { padding: 28px 0 12px; }

@@ -1,0 +1,57 @@
+/* 卡片 page and 定制首页 drawer; grid/tile/drawer base styles live in styles.css, the shared drawer section/card look
+   (.ap-sec, .ap-card, .ap-row, .lib-tile) in overlays/panels.css. */
+
+/* ── 卡片 page header ── */
+.sec-head .sec-name { font-size: var(--fs-lg); font-weight: 650; letter-spacing: -0.01em; }
+.sec-head .sec-name > svg.i { color: var(--accent); }
+.sec-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--r-pill); background: var(--surface-3); color: var(--fg-2); font-size: var(--fs-2xs); font-weight: 600; font-variant-numeric: tabular-nums; }
+.sec-head .sec-hint { margin-left: 8px; }
+.cards-empty { display: flex; width: 100%; align-items: center; justify-content: center; gap: 8px; height: 120px; border-radius: var(--r-xl); border: 1.5px dashed var(--border-2); background: none; color: var(--muted); font-size: var(--fs-sm); }
+.cards-empty:hover { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 4%, transparent); }
+
+/* ── 定制首页 drawer: card library ── */
+.d-sec .lib-item { width: 100%; margin: 0; text-align: left; background: var(--surface); color: inherit; }
+.d-sec .lib-item:hover { border-color: var(--border-2); background: color-mix(in srgb, var(--surface-2) 60%, var(--surface)); }
+.d-sec .lib-item.on { border-color: var(--accent-line); background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
+.d-sec .lib-item.on:hover { border-color: var(--accent); }
+/* trailing state: outlined plus when off, filled accent check when on */
+.lib-state { display: grid; place-items: center; width: 22px; height: 22px; flex-shrink: 0; border-radius: 50%; border: 1.5px solid var(--border-2); color: var(--muted); transition: background-color .15s, border-color .15s, color .15s; }
+.lib-state svg.i.s { width: 12px; height: 12px; stroke-width: 2.6; }
+.lib-item:hover .lib-state { border-color: var(--accent); color: var(--accent); }
+.lib-item.on .lib-state { background: var(--accent); border-color: var(--accent); color: white; }
+.lib-row { display: flex; align-items: center; gap: 4px; }
+.lib-row .lib-item { flex: 1; min-width: 0; }
+.lib-row .ib { flex-shrink: 0; color: var(--muted); }
+.lib-row .ib:hover { color: var(--red); }
+
+/* one-sentence widget generation */
+.lib-gen { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 8px 8px 10px; border-radius: var(--r-md); border: 1.5px dashed var(--accent-line); background: color-mix(in srgb, var(--accent) 4%, var(--surface)); cursor: text; transition: border-color .15s, box-shadow .15s; }
+.lib-gen input { flex: 1; min-width: 0; border: 0; outline: none; background: none; font-size: var(--fs-sm); color: var(--fg); }
+.lib-gen input::placeholder { color: var(--muted); }
+.lib-gen:focus-within { border-color: var(--accent); border-style: solid; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
+.d-sec .status { margin-top: 2px; }
+svg.i.accent { color: var(--accent); }
+
+/* ── 放大: one tile morphs (view transition) into a large centered sheet; its body scrolls ── */
+.zoom-backdrop { position: fixed; inset: 0; z-index: 70; background: color-mix(in srgb, var(--bg) 35%, rgb(10 10 24 / 28%)); -webkit-backdrop-filter: blur(10px) saturate(120%); backdrop-filter: blur(10px) saturate(120%); animation: tt-fade .22s ease-out backwards; }
+.w.w-zoom { position: fixed; inset: 0; z-index: 71; margin: auto; width: min(960px, calc(92vw / var(--zoom, 1))); height: fit-content; min-height: min(300px, calc(60vh / var(--zoom, 1))); max-height: min(760px, calc(88vh / var(--zoom, 1))); border-radius: 24px; border-color: var(--border); box-shadow: var(--shadow-lg); }
+.w-zoom .w-head { cursor: default; padding: 20px 22px 14px; }
+.w-zoom .w-icon { width: 34px; height: 34px; border-radius: 10px; }
+.w-zoom .w-title { font-size: var(--fs-lg); }
+.w-zoom .w-head .acts { position: static; margin-left: auto; opacity: 1; transform: none; pointer-events: auto; box-shadow: none; }
+.w-zoom .w-body { padding: 0 22px 20px; gap: 8px; scrollbar-color: color-mix(in srgb, var(--fg) 18%, transparent) transparent; }
+.w-zoom .w-foot { padding: 12px 22px 18px; border-top: 1px solid var(--border); }
+.w-zoom .mini-input { margin: 0 22px 18px; }
+/* the box morphs; both snapshots stay at natural scale, clipped to the moving box, the old one fading out fast */
+::view-transition-group(tt-zoom) { animation-duration: .34s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+::view-transition-image-pair(tt-zoom) { overflow: clip; border-radius: 24px; }
+::view-transition-old(tt-zoom), ::view-transition-new(tt-zoom) { height: 100%; object-fit: none; object-position: left top; }
+::view-transition-old(tt-zoom) { animation: tt-vt-out .14s ease-out both; }
+::view-transition-new(tt-zoom) { animation: tt-vt-in .26s .06s ease-out both; }
+@keyframes tt-vt-out { to { opacity: 0; } }
+@keyframes tt-vt-in { from { opacity: 0; } }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .24s; }
+
+/* the tile action bar on glass cards */
+html[data-card="glass"] .w-head .acts { background: var(--glass-sheen), var(--glass-thick); -webkit-backdrop-filter: var(--glass-filter-thick); backdrop-filter: var(--glass-filter-thick); border-color: var(--glass-line); }
+html[data-card="glass"] .w-zoom .w-head .acts { background: none; border-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }

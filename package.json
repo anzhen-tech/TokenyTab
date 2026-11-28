@@ -1,0 +1,37 @@
+{
+	"name": "tokeny-tab",
+	"private": true,
+	"version": "0.1.0",
+	"description": "AI-native new tab workbench, powered by pi (pi-ai + pi-agent-core)",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/tokeny-ai/TokenyTab.git"
+	},
+	"type": "module",
+	"scripts": {
+		"dev": "vite build --watch --mode development",
+		"build": "vite build",
+		"check": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@earendil-works/pi-agent-core": "1.6.1",
+		"@earendil-works/pi-ai": "1.6.1",
+		"@earendil-works/pi-schema": "1.6.1",
+		"dompurify": "3.5.0",
+		"idb": "8.0.4",
+		"lucide-react": "1.82.0",
+		"marked": "18.3.0",
+		"react": "19.3.1",
+		"react-dom": "19.3.1"
+	},
+	"devDependencies": {
+		"@types/chrome": "0.3.8",
+		"@types/node": "22.19.19",
+		"@types/react": "19.3.3",
+		"@types/react-dom": "19.3.0",
+		"@vitejs/plugin-react": "6.3.0",
+		"typescript": "7.0.2",
+		"vite": "8.4.0"
+	}
+}

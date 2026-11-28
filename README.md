@@ -2,6 +2,25 @@
 
 AI 原生的新标签页：把浏览器上下文（标签页、历史、书签）、个人知识库、任务和专注整合成一个由 AI 驱动的个人工作台。AI 执行引擎是 [pi](https://github.com/earendil-works/pi)（`@earendil-works/pi-ai` + `@earendil-works/pi-agent-core`）。
 
+![首页：问候、网站导航、常用卡片和 AI 输入框](docs/screenshots/home.webp)
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/chat.webp" alt="对话：AI 生成 Markdown 文件，卡片里预览、下载"></td>
+    <td width="50%"><img src="docs/screenshots/cards-dark.webp" alt="卡片页（深色主题）"></td>
+  </tr>
+  <tr>
+    <td align="center">对话：AI 调用工具，生成可预览、下载的文件</td>
+    <td align="center">卡片页：简报、专注、热榜、日历…（深色主题）</td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/tools.webp" alt="网站工具：把网站变成 AI 能调用的工具"></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">网站工具：用你的登录态访问网站，读取结果或代你操作，不需要 API Key</td>
+  </tr>
+</table>
+
 ## 开发
 
 ```bash
@@ -16,7 +35,7 @@ Chrome 打开 `chrome://extensions` → 开启「开发者模式」→「加载�
 
 ## 界面
 
-设计稿是 `prototypes/index.html`，产品 UI 按它实现，样式在 `src/ui/styles.css`。
+样式在 `src/ui/styles.css`。
 
 - **首页两屏**：「导航」（问候、网站导航、常用卡片）和「卡片」（全部卡片），用输入框上方的罗盘切换，也可以用 ← → 或在页面边缘滚动滚轮。导航按窗口高度自动决定显示几行，放不下时依次收起多余行、缩小问候、把常用卡片收成一行标签。
 - **卡片网格**：拖动标题移动，拖动右边、下边或右下角调整大小，点图钉在两屏之间移动，布局自动保存。导航页的常用卡片自由摆放：拖到哪一格就停在哪一格，可以留空位，被压到的卡片挪到离原位最近的空位，整行空出来时自动收起；卡片页按顺序紧密排列。「网站」卡片像网站导航一样放一组常用网站：从同一个网站库添加，悬停出现 × 删除（可撤销），编辑模式下点网站修改、拖动排序。

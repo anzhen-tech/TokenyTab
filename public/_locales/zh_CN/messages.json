@@ -1,0 +1,5 @@
+{
+	"name": { "message": "TokenyTab" },
+	"description": { "message": "AI 原生新标签页：你的个人 AI 工作台" },
+	"actionTitle": { "message": "打开 TokenyTab 侧边栏" }
+}

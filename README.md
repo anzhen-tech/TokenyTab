@@ -96,6 +96,7 @@ service worker 不能使用动态 `import()`，而 pi-ai 按需懒加载各家 S
 - 数据全部存在本机（IndexedDB、`chrome.storage.local`），API Key 只保存在本机。
 - 「浏览历史」「书签」是可选权限，在「设置 → 隐私与权限」中按需授权。
 - 只有你主动发起的 AI 请求，才会把完成任务所需的片段发送给你配置的模型服务商。
+- 完整说明见 [隐私政策](PRIVACY.md)。
 
 ## 使用本地 pi 源码
 

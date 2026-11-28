@@ -3,3 +3,5 @@ dist/
 *.log
 # local design prototypes, not part of the extension
 prototypes/
+# store packages (npm run build, then zip dist/)
+release/*.zip

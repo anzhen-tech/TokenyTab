@@ -25,7 +25,7 @@ AI 原生的新标签页：把浏览器上下文（标签页、历史、书签�
 
 ### 方式一：下载发行版（推荐）
 
-1. 前往 [Releases](https://github.com/anzhen-tech/TokenyTab/releases) 页面下载最新版本的 `tokenytab-x.y.z.zip` 并解压到本地目录。
+1. 前往 [Releases](https://github.com/tokeny-ai/TokenyTab/releases) 页面下载最新版本的 `tokenytab-x.y.z.zip` 并解压到本地目录。
 2. Chrome 打开 `chrome://extensions`（Edge 打开 `edge://extensions`）→ 开启「开发者模式」→「加载已解压的扩展程序」→ 选择解压后的目录。
 3. 打开新标签页，点右上角设置图标进入「模型」：左侧选择渠道（DeepSeek、Kimi、智谱、Claude、OpenAI…或自定义 OpenAI 兼容端点）填写 API Key，再在「全局设置」里选默认模型。改动自动保存。
 
